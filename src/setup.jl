@@ -1,4 +1,5 @@
 
 
 using Pkg
-Pkg.add("SnpArrays")
+
+Pkg.add(["CSV", "DataFrames"])

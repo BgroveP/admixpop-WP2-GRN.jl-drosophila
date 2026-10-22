@@ -10,10 +10,12 @@
 data
 docs
 results
+plots
 
 # Julia files
 Project.toml
 Manifest.toml
+src/test.jl
 
 # Testfiles
 test*
