@@ -1,0 +1,16 @@
+
+# ============================================================
+# Experiment configuration
+# ============================================================
+
+# --- Paths --- #
+dirs: 
+  data: "data"
+  results: "results"
+
+# --- URLS --- #
+urls:
+  RNAseq: "https://ftp.ncbi.nlm.nih.gov/geo/series/GSE117nnn/GSE117850/suppl/GSE117850%5FDGRP%5FGEO%5FTable%5F1%5FGene%5FLog2%5FFPKM%2Etxt%2Egz"
+  genotypes_bed: "https://quantgenet.msu.edu/dgrp/data/dgrp2.biallelic.common.bed"
+  genotypes_bim: "https://quantgenet.msu.edu/dgrp/data/dgrp2.biallelic.common.bim"
+  genotypes_fam: "https://quantgenet.msu.edu/dgrp/data/dgrp2.biallelic.common.fam"

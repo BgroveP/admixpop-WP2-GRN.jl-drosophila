@@ -1,0 +1,14 @@
+[workspace]
+authors = ["BgroveP <bjarke.poulsen@pm.me>"]
+channels = ["conda-forge", "bioconda"]
+name = "WP2 - GRN in drosophila"
+platforms = ["linux-64"]
+version = "0.1.0"
+
+[tasks]
+
+[dependencies]
+snakemake = ">=9.27.0,<10"
+snakemake-executor-plugin-slurm = ">=2.8.0,<3"
+julia = ">=1.13.2,<1.14"
+plink = ">=1.90,<2"

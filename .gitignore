@@ -1,0 +1,19 @@
+# pixi environments
+.pixi
+!.pixi/config.toml
+*.lock
+
+# Snakemake
+.snakemake
+
+# Folders
+data
+docs
+results
+
+# Julia files
+Project.toml
+Manifest.toml
+
+# Testfiles
+test*
