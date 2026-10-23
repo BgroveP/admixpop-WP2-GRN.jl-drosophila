@@ -1,6 +1,6 @@
 rule download_geneexpressions:
     output:
-        expr = "data/gene_expression_log2.txt"
+        expr = "data/initial/gene_expression_log2.txt"
     params:
         expr_url = config["urls"]["RNAseq"]
     shell:
@@ -12,12 +12,12 @@ rule download_geneexpressions:
 
 rule download_genotypes:
     output:
-        expand("data/genotypes.{ext}", ext = plinkextensions)
+        expand("data/initial/genotypes.{ext}", ext = plinkextensions)
     params:
         bed_url = config["urls"]["genotypes_bed"],
         bim_url = config["urls"]["genotypes_bim"],
         fam_url = config["urls"]["genotypes_fam"],
-        output = "data/genotypes"
+        output = "data/initial/genotypes"
     shell:
         r"""
             set -euo pipefail
@@ -28,32 +28,41 @@ rule download_genotypes:
 
 rule filter_genotypes:
     input:
-        expand("data/genotypes.{ext}", ext = plinkextensions)
+        expand("data/initial/genotypes.{ext}", ext = plinkextensions)
     output:
-        expand("data/genotypes_filtered.{ext}", ext = plinkextensions)
+        expand("data/filtered/genotypes.{ext}", ext = plinkextensions)
     params:
-        infile = "data/genotypes",
+        infile = "data/initial/genotypes",
         maf = 0.01,
-        outfile = "data/genotypes_filtered"
+        outfile = "data/filtered/genotypes",
+        chromosomes = "2L,2R,3L,3R,4"
     shell:
         r"""
-            plink --bfile {params.infile} --maf {params.maf} --snps-only just-acgt --make-bed --out {params.outfile}
-            plink --bfile data/genotypes          \
-                  --allow-extra-chr               \
-                  --maf 0.01                      \
-                  --snps-only just-acgt           \
-                  --make-bed                      \
-                  --chr 2L,2R,3L,3R,4             \
-                  --out data/genotypes_filtered
+            plink2 --bfile {params.infile}      \
+                  --allow-extra-chr             \
+                  --maf {params.maf}            \
+                  --snps-only just-acgt         \
+                  --geno 0                      \
+                  --make-bed                    \
+                  --chr {params.chromosomes}    \
+                  --out {params.outfile}
         """
 
-rule plink2csv:
+rule ldprune_genotypes:
+
+    
+rule plink2delim:
     input:
-         expand("data/genotypes_filtered.{ext}", ext = plinkextensions)
+         expand("data/filtered/genotypes.{ext}", ext = plinkextensions)
     output:
-        ""
+        "data/filtered/genotypes.raw"
+    params:
+        inprefix = "data/filtered/genotypes"
     shell:
         r"""
-            plink --bfile data/genotypes_filtered --allow-extra-chr --recodeA --out data/genotypes
+            plink2 --bfile data/filtered/genotypes \
+                  --allow-extra-chr                \
+                  --export A                       \
+                  --out {params.inprefix}
         """
        

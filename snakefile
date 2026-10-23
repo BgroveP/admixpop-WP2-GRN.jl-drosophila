@@ -8,9 +8,9 @@ plinkextensions = ["bim", "fam", "bed"]
 # Download the compressed file from Zenodo
 rule endpoint:
     input:
-        expand("data/genotypes_filtered.{ext}", ext = plinkextensions),
+        "data/filtered/genotypes.raw",
         "Project.toml",
-        "data/gene_expression_log2.txt"
+        "data/initial/gene_expression_log2.txt"
     output:
         "results/yes.txt",
     shell:
@@ -19,4 +19,4 @@ rule endpoint:
         """
 
 # 
-include: "rules/setup.smk"
+include: "rules/setup_data.smk"
