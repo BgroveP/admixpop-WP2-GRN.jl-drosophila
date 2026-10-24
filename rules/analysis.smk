@@ -4,8 +4,8 @@
 
 rule grn:
     input:
-        "geneexpressions.csv",
-        "genotypes.csv",
+        "data/final/geneexpressions.csv",
+        "data/final/genotypes.csv",
         jlscript = "src/run_GRN.jl"
     output:
         "results/grn/Q_effects.tsv.gz"

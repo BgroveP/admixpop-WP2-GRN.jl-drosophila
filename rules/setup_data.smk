@@ -93,9 +93,11 @@ rule filter_and_combine:
     input:
         "data/pruned/genotypes.raw",
         jlscript = "src/combine_and_filter.jl"
+    resources:
+        mem_mb = 10000,
     output:
-        "geneexpressions.csv",
-        "genotypes.csv"
+        "data/final/geneexpressions.csv",
+        "data/final/genotypes.csv"
     shell:
         r"""
             julia --project=. {input.jlscript}
