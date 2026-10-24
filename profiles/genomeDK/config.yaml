@@ -7,3 +7,4 @@ default-resources:
   slurm_account: "admixpop"
   mem_mb: 1000
   runtime: 60
+  logdir: "logs"

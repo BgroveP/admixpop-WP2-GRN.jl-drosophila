@@ -6,7 +6,7 @@ using DelimitedFiles
 using Statistics
 
 # Input
-genofile = "data/filtered/genotypes.raw"
+genofile = "data/pruned/genotypes.raw"
 exprfile = "data/initial/gene_expression_log2.txt"
 
 # Read the genotypes and samples

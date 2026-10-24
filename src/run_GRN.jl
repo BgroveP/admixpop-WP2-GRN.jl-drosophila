@@ -9,6 +9,7 @@ tmpdir = joinpath(tempname(), outdir)
 Y = readdlm("data/final/geneexpressions.csv", ',')   
 M = readdlm("data/final/genotypes.csv", ',')  
 
-@time grn(Y, M, 1:1:2, outpath = outdir, overwrite = true)
+@time grn(Y, M, 1500:50:2500, outpath = tmpdir, overwrite = true)
 
-mv(tmpdir, outdir, recursive = true)
+isdir(outdir) && rm(outdir, recursive = true, force = true)
+mv(tmpdir, outdir, force = true)

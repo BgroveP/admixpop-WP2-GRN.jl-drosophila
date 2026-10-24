@@ -49,20 +49,54 @@ rule filter_genotypes:
         """
 
 rule ldprune_genotypes:
-
-    
-rule plink2delim:
     input:
-         expand("data/filtered/genotypes.{ext}", ext = plinkextensions)
+        expand("data/filtered/genotypes.{ext}", ext=plinkextensions)
     output:
-        "data/filtered/genotypes.raw"
+        expand("data/pruned/genotypes.{ext}", ext=plinkextensions)
     params:
-        inprefix = "data/filtered/genotypes"
+        inprefix = "data/filtered/genotypes",
+        outprefix = "data/pruned/genotypes",
+        windowsize = 50,
+        stepsize = 5,
+        threshold = 0.2
     shell:
         r"""
-            plink2 --bfile data/filtered/genotypes \
+        mkdir -p $(dirname {params.outprefix})
+
+        plink2 --bfile {params.inprefix} \
+               --indep-pairwise {params.windowsize} {params.stepsize} {params.threshold} \
+               --out {params.outprefix}
+
+        plink2 --bfile {params.inprefix} \
+               --extract {params.outprefix}.prune.in \
+               --make-bed \
+               --out {params.outprefix}
+        """
+
+
+rule plink2delim:
+    input:
+         expand("data/pruned/genotypes.{ext}", ext = plinkextensions)
+    output:
+        "data/pruned/genotypes.raw"
+    params:
+        inprefix = "data/pruned/genotypes"
+    shell:
+        r"""
+            plink2 --bfile {params.inprefix} \
                   --allow-extra-chr                \
                   --export A                       \
                   --out {params.inprefix}
         """
-       
+
+rule filter_and_combine:
+    input:
+        "data/pruned/genotypes.raw",
+        jlscript = "src/combine_and_filter.jl"
+    output:
+        "geneexpressions.csv",
+        "genotypes.csv"
+    shell:
+        r"""
+            julia --project=. {input.jlscript}
+        """
