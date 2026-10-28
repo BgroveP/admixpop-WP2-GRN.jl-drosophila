@@ -103,8 +103,9 @@ rule final_geneexpressions:
     input:
         "data/initial/gene_expression_log2.txt",
         "data/initial/genelist.xlsx",
-        "Project.toml",
         jlscript = "src/final_geneexpressions.jl"
+    resources:
+        mem_mb = 10000,
     output:
         "data/final/geneexpressions.csv",
         "data/final/genes.csv",
@@ -119,10 +120,9 @@ rule final_genotypes:
         "data/pruned/genotypes.raw",
         "data/final/genesamples.csv",
         "data/final/genes.csv",
-        "Project.toml",
         jlscript = "src/final_genotypes.jl"
     resources:
-        mem_mb = 5000,
+        mem_mb = 10000,
     output:
         "data/final/genotypes.csv"
     shell:
@@ -133,7 +133,6 @@ rule final_genotypes:
 rule final_fixeddesignmatrix:
     input:
         "data/final/genesamples.csv",
-        "Project.toml",
         jlscript = "src/final_fixeddesignmatrix.jl"
     resources:
         mem_mb = 5000,

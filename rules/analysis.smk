@@ -14,8 +14,8 @@ rule grn:
     threads:
         20
     resources:
-        mem_mb = 10000,
-        runtime = 9000 
+        mem_mb = 20000,
+        runtime = 8000 
     shell:
         r"""
             julia --project=. -t auto {input.jlscript}
