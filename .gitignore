@@ -14,9 +14,7 @@ plots
 logs
 
 # Julia files
-Project.toml
 Manifest.toml
-src/test.jl
 
 # Testfiles
 test*

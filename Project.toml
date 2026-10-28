@@ -1,0 +1,11 @@
+[deps]
+AlgebraOfGraphics = "cbdf2221-f076-402e-a563-3d30da359d67"
+CSV = "336ed68f-0bac-5ca0-87d4-7b16caf5d00b"
+DataFrames = "a93c6f00-e57d-5684-b7b6-d8193f3e46c0"
+DelimitedFiles = "8bb1440f-4735-579b-a4ab-409b98df4dab"
+GRN = "95d5f77b-65ec-463d-8165-8b48baabed35"
+StatsModels = "3eaba693-59b7-5ba5-a881-562e759f1c8d"
+XLSX = "fdbf4ff8-1666-58a4-91e7-1b58723a45e0"
+
+[sources]
+GRN = {rev = "main", url = "https://github.com/BgroveP/GRN"}

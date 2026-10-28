@@ -7,6 +7,7 @@ rule grn:
         "data/final/geneexpressions.csv",
         "data/final/genotypes.csv",
         "data/final/fixeddesignmatrix.tsv",
+        "Project.toml",
         jlscript = "src/run_GRN.jl"
     output:
         "results/grn/Q_effects.bin.gz"
