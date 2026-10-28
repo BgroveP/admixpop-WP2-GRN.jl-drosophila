@@ -9,7 +9,14 @@ rule download_geneexpressions:
             wget -q --no-check-certificate {params.expr_url} -O {output.expr}.gz 
             gunzip {output.expr}.gz
         """
-
+rule download_genelist:
+    output:
+    input:
+    shell:
+        r"""
+        wget -q --no-check-certificate https://genome.cshlp.org/content/genome/suppl/2020/03/18/gr.257592.119.DC1/Supplemental_Table_S2.xlsx.xlsx -O data/initial/genelist.xlsx
+        python3 -c "import pandas as pd; pd.read_excel('data/initial/genelist.xlsx', sheet_name=None)" 
+        """
 rule download_genotypes:
     output:
         expand("data/initial/genotypes.{ext}", ext = plinkextensions)
@@ -89,15 +96,43 @@ rule plink2delim:
                   --out {params.inprefix}
         """
 
-rule filter_and_combine:
+rule final_geneexpressions:
     input:
-        "data/pruned/genotypes.raw",
-        jlscript = "src/combine_and_filter.jl"
-    resources:
-        mem_mb = 10000,
+        "data/initial/gene_expression_log2.txt",
+        "data/initial/genelist.xlsx",
+        jlscript = "src/final_geneexpressions.jl"
     output:
         "data/final/geneexpressions.csv",
+        "data/final/genes.csv",
+        "data/final/genesamples.csv"
+    shell:
+        r"""
+            julia --project=. {input.jlscript}
+        """
+
+rule final_genotypes:
+    input:
+        "data/pruned/genotypes.raw",
+        "data/final/genesamples.csv",
+        "data/final/genes.csv",
+        jlscript = "src/final_genotypes.jl"
+    resources:
+        mem_mb = 5000,
+    output:
         "data/final/genotypes.csv"
+    shell:
+        r"""
+            julia --project=. {input.jlscript}
+        """
+
+rule final_fixeddesignmatrix:
+    input:
+        "data/final/genesamples.csv",
+        jlscript = "src/final_fixeddesignmatrix.jl"
+    resources:
+        mem_mb = 5000,
+    output:
+        "data/final/fixeddesignmatrix.tsv"
     shell:
         r"""
             julia --project=. {input.jlscript}

@@ -6,13 +6,14 @@ rule grn:
     input:
         "data/final/geneexpressions.csv",
         "data/final/genotypes.csv",
+        "data/final/fixeddesignmatrix.tsv",
         jlscript = "src/run_GRN.jl"
     output:
-        "results/grn/Q_effects.tsv.gz"
+        "results/grn/Q_effects.bin.gz"
     threads:
-        10
+        20
     resources:
-        mem_mb = 20000,
+        mem_mb = 10000,
         runtime = 9000 
     shell:
         r"""

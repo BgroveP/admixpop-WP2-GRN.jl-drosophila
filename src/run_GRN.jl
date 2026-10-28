@@ -8,8 +8,8 @@ tmpdir = joinpath(tempname(), outdir)
 # Load the input
 Y = readdlm("data/final/geneexpressions.csv", ',')   
 M = readdlm("data/final/genotypes.csv", ',')  
-
-@time grn(Y, M, 1500:50:2500, outpath = tmpdir, overwrite = true)
+X = readdlm("data/final/fixeddesignmatrix.tsv")
+@time grn(Y, M, 25000:10:30000, X = X, outpath = tmpdir, overwrite = true, format=:bin)
 
 isdir(outdir) && rm(outdir, recursive = true, force = true)
 mv(tmpdir, outdir, force = true)

@@ -4,12 +4,15 @@ using CSV
 using DataFrames
 using DelimitedFiles
 using Statistics
+using XLSX
 
 # Input
 genofile = "data/pruned/genotypes.raw"
 exprfile = "data/initial/gene_expression_log2.txt"
+genelistfile = "data/initial/genelist.xlsx"
 
 # Read the genotypes and samples
+## Genotypes
 genotypes = CSV.read(genofile, DataFrame; 
         missingstring = "NA", 
         types = Int, 
@@ -19,7 +22,14 @@ genosamples = CSV.read(genofile, DataFrame;
         missingstring = "NA", 
         select = 1:2)
 
+## Expressions
 geneexpr = CSV.read(exprfile, DataFrame)
+genelistwkbook = readxlsx(genelistfile)["Table S2A"]["A3:I17099"]
+
+## Gene list
+genelist = DataFrame(gene = genelistwkbook[:,1], location = genelistwkbook[:,5], inDGRP = genelistwkbook[:,7] .== "Yes")
+tmpparts = split.(genelist.location, ":")
+genelist.chromosome = getindex.(tmpparts, 1)
 
 # Get loci with no missing genotypes
 keeploci = .~any.(eachcol(ismissing.(genotypes)))
@@ -56,10 +66,27 @@ CSV.write("data/final/loci_prefilter", prefilter)
 CSV.write("data/final/loci_postfilter", postfilter)
 
 # Expression data
-# Remove gene expression on the X chromosome
-deleteat!(geneexpr, contains.(geneexpr[:,1], "XLOC_"))
+# Remove sex-chromosomes and genes not expressed in DGRP
+deleteat!(genelist, (genelist.chromosome .== "X") .| (genelist.chromosome .== "Y"))
+deleteat!(genelist, .~genelist.inDGRP)
+
+# Remove genes that are mostly determined by sex
+ogenesexdif = DataFrame(gene = geneexpr[:,1], F= 0.0)
+tmp = Matrix(geneexpr[:,2:end])
+for r in axes(geneexpr, 1)
+        oavg = mean(tmp[r,:])
+        favg = mean(tmp[r,[1:4:end 2:4:end]])
+        mavg = mean(tmp[r,[3:4:end 4:4:end]])
+
+        ovar = var(tmp[r,:]) 
+        svar = 1/2 .* (var(tmp[r,[1:4:end 2:4:end]] .- favg) + var(tmp[r,[3:4:end 4:4:end]] .- mavg))
+        ogenesexdif.F[r] = svar/ovar
+end
+leftjoin!(genelist, ogenesexdif, on = :gene)
+
 
 # Subset such that only expressions are kept in a matrix (transposed for GRN)
+geneexpr2 = leftjoin(genelist, geneexpr, on = "gene" => "GENE ID")
 geneexprmat = Matrix(geneexpr[:,2:end])'
 genes = geneexpr[:,1]
 exprsamples = "line_" .* getindex.(split.(names(geneexpr)[2:end], "_"), 1)
