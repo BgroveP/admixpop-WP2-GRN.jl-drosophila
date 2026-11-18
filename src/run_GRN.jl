@@ -1,15 +1,17 @@
+
 using DelimitedFiles
 using GRN
 
 # Get tmppath 
-outdir = "results/grn"
+outdir = "results/grn_subset"
 tmpdir = joinpath(tempname(), outdir)
 
 # Load the input
 Y = readdlm("data/final/geneexpressions.csv", ',')   
 M = readdlm("data/final/genotypes.csv", ',')  
 X = readdlm("data/final/fixeddesignmatrix.tsv")
-@time grn(Y, M, 25000:10:30000, X = X, outpath = tmpdir, overwrite = true, format=:bin)
-# /tmp/6669953/jl_4vavOt8rEN/results/grn
+
+@time grn(Y, M, 40000:10:70000, X = X, outpath = tmpdir, overwrite = true, format=:bin)
+#@time grn(outdir * "2", Y, M, 1:10:10000, X = X, outpath = tmpdir, overwrite = true)
 isdir(outdir) && rm(outdir, recursive = true, force = true)
 mv(tmpdir, outdir, force = true)

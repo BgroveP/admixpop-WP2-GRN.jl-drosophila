@@ -10,12 +10,12 @@ rule grn:
         "Project.toml",
         jlscript = "src/run_GRN.jl"
     output:
-        "results/grn/Q_effects.bin.gz"
+        "results/grn_subset/Q_effects.bin.gz"
     threads:
-        20
+        30
     resources:
         mem_mb = 20000,
-        runtime = 8000 
+        runtime = 9000 
     shell:
         r"""
             julia --project=. -t auto {input.jlscript}

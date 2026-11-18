@@ -8,7 +8,8 @@ plinkextensions = ["bim", "fam", "bed"]
 # Download the compressed file from Zenodo
 rule endpoint:
     input:
-        "results/grn/Q_effects.bin.gz"
+        "results/grn_subset/Q_effects.bin.gz",
+        "results/grn_varnorm/Q_effects.bin.gz"
     output:
         "results/yes.txt",
     shell:

@@ -20,6 +20,16 @@ rule download_genelist:
         wget -q --no-check-certificate {params.xlsxurl} -O {output.xlsxfile}
         """
 
+rule download_genelist_signif:
+    output:
+        xlsxfile = "data/initial/genelist_signif.xlsx"
+    params:
+        xlsxurl = "https://genome.cshlp.org/content/genome/suppl/2020/03/18/gr.257592.119.DC1/Supplemental_Table_S5.xlsx.xlsx"
+    shell:
+        r"""
+        wget -q --no-check-certificate {params.xlsxurl} -O {output.xlsxfile}
+        """
+
 rule download_genotypes:
     output:
         expand("data/initial/genotypes.{ext}", ext = plinkextensions)
@@ -103,6 +113,7 @@ rule final_geneexpressions:
     input:
         "data/initial/gene_expression_log2.txt",
         "data/initial/genelist.xlsx",
+        "data/initial/genelist_signif.xlsx",
         jlscript = "src/final_geneexpressions.jl"
     resources:
         mem_mb = 10000,
