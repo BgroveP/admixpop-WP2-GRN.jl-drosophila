@@ -18,5 +18,5 @@ rule endpoint:
         """
 
 # 
-include: "rules/setup_data.smk"
+include: "rules/data_download_and_preparation.smk"
 include: "rules/analysis.smk"

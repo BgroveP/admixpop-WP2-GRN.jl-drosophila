@@ -1,5 +1,4 @@
 
-
 # Packages
 using AlgebraOfGraphics
 using CairoMakie
@@ -13,7 +12,7 @@ suffix = "subset"
 tmpdir = "/tmp/7640743/jl_UHo7yluP8V/results/grn"
 outdir = "results/grn_$(suffix)/"
 pioutlimit = 0.95
-gibssiterations = 1000:10:10000
+gibssiterations = 40000:10:70000
 
 # Files
 #outdir = tmpdir

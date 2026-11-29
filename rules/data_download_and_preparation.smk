@@ -1,64 +1,56 @@
-rule download_geneexpressions:
+rule download_data:
     output:
-        expr = "data/initial/gene_expression_log2.txt"
+        expand("data/initial/ctrl_headbody.final.bodyonlynorelatedness1.939ind.Sep221.{ext}", ext = plinkextensions),
+        expand("data/initial/ctrl_headbody.final.headonlynorelatedness1.940ind.Sep221.{ext}", ext = plinkextensions),
+        "data/initial/Nex_Dmel_OutbredPopulation.vcf.gz"
     params:
-        expr_url = config["urls"]["RNAseq"]
+        doi = "doi:10.17617/3.8JLETW",
+        base = "https://edmond.mpg.de/api"
     shell:
         r"""
-            set -euo pipefail
-            wget -q --no-check-certificate {params.expr_url} -O {output.expr}.gz 
-            gunzip {output.expr}.gz
+        cd data/initial
+        curl -s "{params.base}/datasets/:persistentId?persistentId={params.doi}" \
+        | jq -r '.data.latestVersion.files[] | [.dataFile.id, .dataFile.filename] | @tsv' \
+        | while IFS=$'\t' read -r id name; do
+            curl -L -o "$name" "{params.base}/access/datafile/$id"
+          done
         """
 
-rule download_genelist:
-    output:
-        xlsxfile = "data/initial/genelist.xlsx"
-    params:
-        xlsxurl = "https://genome.cshlp.org/content/genome/suppl/2020/03/18/gr.257592.119.DC1/Supplemental_Table_S2.xlsx.xlsx"
-    shell:
-        r"""
-        wget -q --no-check-certificate {params.xlsxurl} -O {output.xlsxfile}
-        """
-
-rule download_genelist_signif:
-    output:
-        xlsxfile = "data/initial/genelist_signif.xlsx"
-    params:
-        xlsxurl = "https://genome.cshlp.org/content/genome/suppl/2020/03/18/gr.257592.119.DC1/Supplemental_Table_S5.xlsx.xlsx"
-    shell:
-        r"""
-        wget -q --no-check-certificate {params.xlsxurl} -O {output.xlsxfile}
-        """
-
-rule download_genotypes:
-    output:
-        expand("data/initial/genotypes.{ext}", ext = plinkextensions)
-    params:
-        bed_url = config["urls"]["genotypes_bed"],
-        bim_url = config["urls"]["genotypes_bim"],
-        fam_url = config["urls"]["genotypes_fam"],
-        output = "data/initial/genotypes"
-    shell:
-        r"""
-            set -euo pipefail
-            wget -q --no-check-certificate {params.bed_url} -O {params.output}.bed
-            wget -q --no-check-certificate {params.bim_url} -O {params.output}.bim
-            wget -q --no-check-certificate {params.fam_url} -O {params.output}.fam        
-        """
-
-rule filter_genotypes:
+rule phase_genotypes:
     input:
-        expand("data/initial/genotypes.{ext}", ext = plinkextensions)
+        "data/initial/Nex_Dmel_OutbredPopulation.vcf.gz"
+    output:
+        "data/phased/genotypes.vcf.gz"
+    params:
+        "data/phased/genotypes"
+    resources:
+        mem_mb = 16000,
+        runtime = 180
+    threads: 
+        10
+    shell:
+        "beagle gt={input} impute=true out={params} nthreads={threads}"
+
+rule unzip_phased_genotypes:
+    input:
+        "data/phased/genotypes.vcf.gz"
+    output:
+        "data/phased/genotypes.vcf"
+    shell:
+        "gzip -d {input}"
+
+rule filter_phased_genotypes:
+    input:
+        "data/phased/genotypes.vcf"
     output:
         expand("data/filtered/genotypes.{ext}", ext = plinkextensions)
     params:
-        infile = "data/initial/genotypes",
-        maf = 0.01,
+        maf = 0.1,
         outfile = "data/filtered/genotypes",
         chromosomes = "2L,2R,3L,3R,4"
     shell:
         r"""
-            plink2 --bfile {params.infile}      \
+            plink2 --vcf {input}      \
                   --allow-extra-chr             \
                   --maf {params.maf}            \
                   --snps-only just-acgt         \
@@ -68,7 +60,7 @@ rule filter_genotypes:
                   --out {params.outfile}
         """
 
-rule ldprune_genotypes:
+rule prune_filtered_genotypes:
     input:
         expand("data/filtered/genotypes.{ext}", ext=plinkextensions)
     output:
@@ -76,9 +68,9 @@ rule ldprune_genotypes:
     params:
         inprefix = "data/filtered/genotypes",
         outprefix = "data/pruned/genotypes",
-        windowsize = 50,
-        stepsize = 5,
-        threshold = 0.2
+        windowsize = 4000,
+        stepsize = 1,
+        threshold = 0.5
     shell:
         r"""
         mkdir -p $(dirname {params.outprefix})
@@ -94,7 +86,7 @@ rule ldprune_genotypes:
         """
 
 
-rule plink2delim:
+rule convert_plink_genotypes_to_delimited:
     input:
          expand("data/pruned/genotypes.{ext}", ext = plinkextensions)
     output:
@@ -109,7 +101,7 @@ rule plink2delim:
                   --out {params.inprefix}
         """
 
-rule final_geneexpressions:
+rule subset_geneexpressions:
     input:
         "data/initial/gene_expression_log2.txt",
         "data/initial/genelist.xlsx",
