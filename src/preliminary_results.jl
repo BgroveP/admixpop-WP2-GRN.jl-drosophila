@@ -8,9 +8,9 @@ using GZip
 using StatsBase
 
 # Input
-suffix = "subset"
 tmpdir = "/tmp/7640743/jl_UHo7yluP8V/results/grn"
-outdir = "results/grn_$(suffix)/"
+suffix = "dgrp"   # dataset
+outdir = "results/$(suffix)/grn/"
 pioutlimit = 0.95
 gibssiterations = 40000:10:70000
 

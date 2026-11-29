@@ -1,4 +1,6 @@
 
+# Subset DGRP gene expressions to genes in the networks of the paper
+# Usage: julia subset_geneexpressions_dgrp.jl <outdir> <expression.txt> <genelist.xlsx> <genelist_signif.xlsx>
 using CSV
 using DataFrames
 using DelimitedFiles
@@ -6,9 +8,7 @@ using Statistics
 using XLSX
 
 # Input
-exprfile = "data/initial/gene_expression_log2.txt"
-genelistfile = "data/initial/genelist.xlsx"
-genelistsigniffile = "data/initial/genelist_signif.xlsx"
+outdir, exprfile, genelistfile, genelistsigniffile = ARGS
 
 ## Gene list
 genelistwkbook = readxlsx(genelistfile)["Table S2A"]["A3:I17099"]
@@ -40,10 +40,9 @@ deleteat!(genelist, ismissing.(genelist.network))
 # Write expressions
 geneexprmat = Matrix(genelist[:,6:end])'
 genes = genelist[:,1]
-samples = names(genelist)[6:end]
-writedlm("data/final/geneexpressions.csv", geneexprmat, ',')
-CSV.write("data/final/genes.csv", DataFrame(gene = genes), header = false)
-CSV.write("data/final/genesamples.csv", DataFrame(sample = samples), header = false)
-CSV.write("data/final/geneinfo.csv", genelist[:,1:5], header = true)
-
-
+samples = names(genelist)[6:end]                              # e.g. "100_F1"
+genotypeids = "line_" .* getindex.(split.(samples, "_"), 1)   # e.g. "line_100"
+writedlm(joinpath(outdir, "geneexpressions.csv"), geneexprmat, ',')
+CSV.write(joinpath(outdir, "genes.csv"), DataFrame(gene = genes), header = false)
+CSV.write(joinpath(outdir, "samples.csv"), DataFrame(sample = samples, genotype = genotypeids), header = false)
+CSV.write(joinpath(outdir, "geneinfo.csv"), genelist[:,1:5], header = true)

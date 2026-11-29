@@ -1,11 +1,64 @@
-
 # ============================================================
 # Experiment configuration
 # ============================================================
 
-# --- URLS --- #
-urls:
-  RNAseq: "https://ftp.ncbi.nlm.nih.gov/geo/series/GSE117nnn/GSE117850/suppl/GSE117850%5FDGRP%5FGEO%5FTable%5F1%5FGene%5FLog2%5FFPKM%2Etxt%2Egz"
-  genotypes_bed: "https://quantgenet.msu.edu/dgrp/data/dgrp2.biallelic.common.bed"
-  genotypes_bim: "https://quantgenet.msu.edu/dgrp/data/dgrp2.biallelic.common.bim"
-  genotypes_fam: "https://quantgenet.msu.edu/dgrp/data/dgrp2.biallelic.common.fam"
+# --- Datasets --- #
+# Every dataset listed here goes through the same filtering (MAF), LD-pruning
+# and subsetting rules; the {dataset} wildcard selects the parameters below.
+#   source: "dgrp" (inbred DGRP lines) or "outbred" (outbred population, Edmond)
+#   tissue: only for outbred data ("body" or "head")
+datasets:
+  dgrp:
+    source: dgrp
+    maf: 0.01
+    ld: {window: 50, step: 5, r2: 0.2}
+  outbred_body:
+    source: outbred
+    tissue: body
+    maf: 0.1
+    ld: {window: 4000, step: 1, r2: 0.5}
+  outbred_head:
+    source: outbred
+    tissue: head
+    maf: 0.1
+    ld: {window: 4000, step: 1, r2: 0.5}
+
+# Chromosomes kept when filtering genotypes (autosomes)
+chromosomes: "2L,2R,3L,3R,4"
+
+# --- DGRP (purebred lines) --- #
+dgrp:
+  urls:
+    gene_expression_log2.txt.gz: "https://ftp.ncbi.nlm.nih.gov/geo/series/GSE117nnn/GSE117850/suppl/GSE117850%5FDGRP%5FGEO%5FTable%5F1%5FGene%5FLog2%5FFPKM%2Etxt%2Egz"
+    genelist.xlsx: "https://genome.cshlp.org/content/genome/suppl/2020/03/18/gr.257592.119.DC1/Supplemental_Table_S2.xlsx.xlsx"
+    genelist_signif.xlsx: "https://genome.cshlp.org/content/genome/suppl/2020/03/18/gr.257592.119.DC1/Supplemental_Table_S5.xlsx.xlsx"
+    genotypes.bed: "https://quantgenet.msu.edu/dgrp/data/dgrp2.biallelic.common.bed"
+    genotypes.bim: "https://quantgenet.msu.edu/dgrp/data/dgrp2.biallelic.common.bim"
+    genotypes.fam: "https://quantgenet.msu.edu/dgrp/data/dgrp2.biallelic.common.fam"
+
+# --- Outbred population (Edmond, doi:10.17617/3.8JLETW) --- #
+outbred:
+  doi: "doi:10.17617/3.8JLETW"
+  api: "https://edmond.mpg.de/api"
+  vcf: "Nex_Dmel_OutbredPopulation.vcf.gz"
+  # Keep only genes with a cis-eQTL in the paper (Table S6A/S6B)
+  cis_eqtl_genes_only: false
+  tissues:
+    body:
+      fam: "ctrl_headbody.final.bodyonlynorelatedness1.939ind.Sep221.fam"   # expression in columns 6+
+      geneorder: "geneorderFAMfile_body_939ind.Sep221.txt"
+      covariates: "ctrl_headbody.final.body.covs.forGemma.939ind.Sep221"
+      cis_eqtl: "TableS6A_GEMMAoutput_cisbody.txt"
+    head:
+      fam: "ctrl_headbody.final.headonlynorelatedness1.940ind.Sep221.fam"
+      geneorder: "geneorderFAMfile_head_940ind.Sep221.txt"
+      covariates: "ctrl_headbody.final.head.covs.forGemma.940ind.Sep221"
+      cis_eqtl: "TableS6B_GEMMAoutput_cishead.txt"
+
+# --- GRN analyses --- #
+# results/{dataset}/grn/ is produced for every dataset listed here.
+# Value: Gibbs iterations as "start:step:stop".
+grn:
+  dgrp: "40000:10:70000"
+  outbred_body: "40000:10:70000"
+  outbred_head: "40000:10:70000"

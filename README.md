@@ -1,21 +1,36 @@
 # admixpop-WP2-GRN.jl-drosophila
 
-Pipeline for estimating **gene regulatory networks (GRNs)** in *Drosophila* using genotype data from the Drosophila Genetic Reference Panel (DGRP release 2) and gene expression data, jointly modelled with [GRN.jl](https://github.com/BgroveP/GRN).
+Pipeline for estimating **gene regulatory networks (GRNs)** in *Drosophila* using genotype and gene expression data, jointly modelled with [GRN.jl](https://github.com/BgroveP/GRN).
+
+## Datasets
+
+Three datasets go through the same rules, selected with the `{dataset}` wildcard (see `datasets:` in `config.yaml`):
+
+| dataset        | source | genotypes | expression |
+|----------------|--------|-----------|------------|
+| `dgrp`         | DGRP release 2 (purebred lines) | DGRP2 bed/bim/fam | GSE117850, log2 FPKM, genes in the networks of the paper |
+| `outbred_body` | Outbred population, [Edmond doi:10.17617/3.8JLETW](https://doi.org/10.17617/3.8JLETW) | VCF imputed with Beagle | VOOM-normalized body expression (GEMMA fam file) |
+| `outbred_head` | as above | as above | VOOM-normalized head expression |
 
 ## Overview
 
 The pipeline is built with [Snakemake](https://snakemake.readthedocs.io/) and managed with [pixi](https://pixi.sh). It:
 
-1. Downloads DGRP2 genotypes (bed/bim/fam) and DGRP RNA-seq gene expression
-   data (GSE117850, log2 FPKM) — URLs are set in `config.yaml`.
-2. Filters genotypes with `plink2` (autosomal chromosomes 2L/2R/3L/3R/4,
-   MAF ≥ 0.01, SNPs only, no missing genotypes) and LD-prunes them
-   (50 SNPs window, 5 SNP step, r² < 0.2).
-3. Converts genotypes to a plain matrix and matches samples to the
-   expression data (`src/combine_and_filter.jl`), writing
-   `data/final/geneexpressions.csv` and `data/final/genotypes.csv`.
-4. Runs the GRN analysis (`src/run_GRN.jl`) with `grn(Y, M, 1500:50:2500, ...)`,
-   producing marker–gene effect estimates in `results/grn/Q_effects.tsv.gz`.
+1. Downloads the data to `data/initial/dgrp/` and `data/initial/outbred/`
+   (one job per file). The outbred VCF is imputed with Beagle once
+   (`data/phased/outbred/`) and shared by the head and body datasets.
+2. Filters genotypes per dataset with `plink2` (autosomes 2L/2R/3L/3R/4,
+   biallelic SNPs, no missing genotypes, dataset-specific MAF; for outbred
+   data only individuals with expression in that tissue) → `data/filtered/{dataset}/`.
+3. LD-prunes them with dataset-specific window/step/r² → `data/pruned/{dataset}/`.
+4. Subsets expressions, genotypes and builds the fixed-effect design matrix
+   → `data/final/{dataset}/` (`geneexpressions.csv`, `genes.csv`, `samples.csv`,
+   `genotypes.csv`, `fixeddesignmatrix.tsv`). DGRP: sex + line + sex×line;
+   outbred: intercept + batch (factor) + GEMMA covariates.
+5. Runs GRN (`src/run_GRN.jl`) for the datasets listed under
+   `grn:` in `config.yaml` → `results/{dataset}/grn/`.
+
+A single dataset can be built with e.g. `pixi run snakemake --cores 10 data/final/outbred_head/genotypes.csv`.
 
 ## Requirements
 

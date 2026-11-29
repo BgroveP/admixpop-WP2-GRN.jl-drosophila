@@ -2,14 +2,22 @@
 # Configfile
 configfile: "config.yaml"
 
-# 
+#
 plinkextensions = ["bim", "fam", "bed"]
+DATASETS = list(config["datasets"])
+FINALFILES = ["geneexpressions.csv", "genes.csv", "samples.csv", "genotypes.csv", "fixeddesignmatrix.tsv"]
 
-# Download the compressed file from Zenodo
+wildcard_constraints:
+    dataset = "|".join(DATASETS)
+
+def grn_targets():
+    return [f"results/{dataset}/grn/Q_effects.bin.gz" for dataset in (config.get("grn") or {})]
+
+# Final data for every dataset and the GRN analyses listed in config.yaml
 rule endpoint:
     input:
-        "results/grn_subset/Q_effects.bin.gz",
-        "results/grn_varnorm/Q_effects.bin.gz"
+        expand("data/final/{dataset}/{file}", dataset = DATASETS, file = FINALFILES),
+        grn_targets()
     output:
         "results/yes.txt",
     shell:
@@ -17,6 +25,6 @@ rule endpoint:
         touch {output}
         """
 
-# 
+#
 include: "rules/data_download_and_preparation.smk"
 include: "rules/analysis.smk"
