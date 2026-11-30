@@ -42,17 +42,18 @@ rule genelist_dgrp:
         julia --project=. {input.jlscript} {input.genelist} {input.signif} {output}
         """
 
-# Pallares (outbred population, Edmond): one job per file; the local name is
-# the key in config["urls"]["pallares"] and the Edmond file name its value
+# Pallares (outbred population, Edmond): one job per file and tissue; the local
+# name is the key in config["urls"][dataset] and the Edmond file name its value
 rule download_pallares:
     output:
-        "data/initial/pallares/{file}"
+        "data/initial/{pallares}/{file}"
     wildcard_constraints:
-        file = "|".join(re.escape(f) for f in pallares_files())
+        pallares = "|".join(PALLARES),
+        file = "|".join(re.escape(f) for d in PALLARES for f in pallares_files(d))
     params:
         doi = config["urls"]["pallares"]["doi"],
         api = config["urls"]["pallares"]["api"],
-        remote = lambda wc: config["urls"]["pallares"][wc.file]
+        remote = lambda wc: config["urls"][wc.pallares][wc.file]
     resources:
         runtime = 240
     shell:
