@@ -1,41 +1,44 @@
 
-# Standardize the expressions of a Pallares tissue (see standardize_write.jl for the output)
-# The expressions (VOOM normalized) are columns 6+ of the GEMMA fam file; the gene
-# ids are in the gene order file (one per line, same order). Individuals have the
-# same id (fam column 2) in the expression and genotype data.
-# The covariate file has one row per individual in fam order:
-#   column 1: intercept, column 2: batch (treated as a factor),
-#   columns 3+: numeric covariates (head only).
-# Usage: julia standardize_pallares.jl <outdir> <geneexpression.fam> <geneorder.tsv> <genes.tsv> <covariates.tsv>
+# Standardize the expressions of a Pallares tissue (body or head)
+# Input:
+#   fam         GEMMA fam file: column 2 = individual id, columns 6+ = expressions (VOOM normalized)
+#   geneorder   gene ids of the expression columns, one per line
+#   covariates  GEMMA covariate file, rows as in the fam: column 1 = intercept,
+#               column 2 = batch, columns 3+ = numeric covariates (head only)
+# Individuals have the same id in the expression and genotype data.
+# Output (in <outdir>):
+#   geneexpression.tsv  samples x genes, no header
+#   genes.tsv           gene ids of the columns, one per line
+#   samples.tsv         header: sample, genotype
+#   covariates.tsv      header: batch, covariate1, covariate2, ...
+# Usage: julia standardize_pallares.jl <outdir> <fam> <geneorder> <covariates>
 using CSV
 using DataFrames
 using DelimitedFiles
-include(joinpath(@__DIR__, "standardize_write.jl"))
 
 # Input
-outdir, famfile, geneorderfile, genefile, covfile = ARGS
+outdir, famfile, geneorderfile, covfile = ARGS
 
-# Expressions (individuals x genes)
+# Expressions
 fam = CSV.read(famfile, DataFrame, header = false, delim = ' ', ignorerepeated = true,
                missingstring = ["NA", "-9"], types = Dict(1 => String, 2 => String))
-famgenes = read_genelist(geneorderfile)
-size(fam, 2) - 5 == length(famgenes) || error("Number of genes ($(length(famgenes))) does not match the number of expression columns in $(famfile) ($(size(fam, 2) - 5))")
+genes = filter(!isempty, strip.(readlines(geneorderfile)))
+size(fam, 2) - 5 == length(genes) || error("Number of genes ($(length(genes))) does not match the number of expression columns in $(famfile) ($(size(fam, 2) - 5))")
 samples = fam[:, 2]
+expressions = Matrix(fam[:, 6:end])
+any(ismissing, expressions) && error("Missing expression values in $(famfile)")
 
-# Listed genes, in the order of the list
-genes = read_genelist(genefile)
-missinggenes = setdiff(genes, famgenes)
-isempty(missinggenes) || println("$(length(missinggenes)) listed genes have no expressions and are skipped")
-genes = filter(in(Set(famgenes)), genes)
-genecol = Dict(g => 5 + i for (i, g) in enumerate(famgenes))
-expressions = Matrix(fam[:, [genecol[g] for g in genes]])
-
-# Fixed effects: intercept + batch dummies (first level as reference) + numeric covariates
-covs = readdlm(covfile)
+# Covariates (the intercept column is dropped)
+covs = readdlm(covfile, String)
 size(covs, 1) == length(samples) || error("$(covfile) has $(size(covs, 1)) rows, but there are $(length(samples)) individuals")
-batch = string.(covs[:, 2])
-levels = sort(unique(batch))
-batchdummies = Float64.(batch .== permutedims(levels[2:end]))
-X = hcat(ones(length(samples)), batchdummies, Float64.(covs[:, 3:end]))
+covariates = DataFrame(batch = covs[:, 2])
+for j in 3:size(covs, 2)
+    covariates[!, "covariate$(j - 2)"] = parse.(Float64, covs[:, j])
+end
 
-write_standardized(outdir, samples, samples, genes, expressions, X)
+# Write
+writedlm(joinpath(outdir, "geneexpression.tsv"), Float64.(expressions), '\t')
+writedlm(joinpath(outdir, "genes.tsv"), genes)
+CSV.write(joinpath(outdir, "samples.tsv"), DataFrame(sample = samples, genotype = samples), delim = '\t')
+CSV.write(joinpath(outdir, "covariates.tsv"), covariates, delim = '\t')
+println("Wrote $(length(samples)) samples and $(length(genes)) genes to $(outdir)")

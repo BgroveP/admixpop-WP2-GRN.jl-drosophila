@@ -8,7 +8,7 @@ PALLARES = ["pallares_body", "pallares_head"]
 PALLARES2 = ["pallares_body", "pallares_head", "pallares_shared"] 
 DATASETS = ["dgrp"] + PALLARES
 DATASETS2 = ["dgrp"] + PALLARES2
-STANDARDIZEDFILES = ["geneexpression.tsv", "samples.tsv", "fixeddesignmatrix.tsv",
+STANDARDIZEDFILES = ["geneexpression.tsv", "genes.tsv", "genes_subset.tsv", "samples.tsv", "covariates.tsv",
                      "genotypes.bed", "genotypes.bim", "genotypes.fam"]
 FINALFILES = ["geneexpressions.csv", "genes.csv", "samples.csv", "genotypes.csv", "fixeddesignmatrix.tsv"]
 

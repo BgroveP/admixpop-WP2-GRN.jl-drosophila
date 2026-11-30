@@ -1,35 +1,36 @@
 
-# Standardize the DGRP expressions (see standardize_write.jl for the output)
-# Samples are named <line>_<sex><replicate>, e.g. "100_F1"; the genotype id is "line_<line>".
-# Fixed effects: sex + line + sex*line
-# Usage: julia standardize_dgrp.jl <outdir> <geneexpression.txt> <genes.tsv>
+# Standardize the DGRP expressions
+# Input: GEO table (genes x samples, first column "GENE ID"); samples are named
+# <line>_<sex><replicate>, e.g. "100_F1", and the genotype id is "line_<line>".
+# Output (in <outdir>):
+#   geneexpression.tsv  samples x genes, no header
+#   genes.tsv           gene ids of the columns, one per line
+#   samples.tsv         header: sample, genotype
+#   covariates.tsv      header: sex, line
+# Usage: julia standardize_dgrp.jl <outdir> <geneexpression.txt>
 using CSV
 using DataFrames
-using StatsModels
-include(joinpath(@__DIR__, "standardize_write.jl"))
+using DelimitedFiles
 
 # Input
-outdir, exprfile, genefile = ARGS
+outdir, exprfile = ARGS
 
-# Expressions (genes x samples) of the listed genes, in the order of the list
+# Expressions
 expr = CSV.read(exprfile, DataFrame)
-rename!(expr, 1 => :gene)
-genes = read_genelist(genefile)
-missinggenes = setdiff(genes, expr.gene)
-isempty(missinggenes) || println("$(length(missinggenes)) listed genes have no expressions and are skipped")
-genes = filter(in(Set(expr.gene)), genes)
-generow = Dict(g => i for (i, g) in enumerate(expr.gene))
-expressions = permutedims(Matrix(expr[[generow[g] for g in genes], 2:end]))
-
-# Samples
+genes = string.(expr[:, 1])
 samples = names(expr)[2:end]
+expressions = permutedims(Matrix(expr[:, 2:end]))
+any(ismissing, expressions) && error("Missing expression values in $(exprfile)")
+
+# Samples and covariates
 parts = split.(samples, "_")
 lines = String.(getindex.(parts, 1))
-genotypes = "line_" .* lines
 sexes = replace.(getindex.(parts, 2), r".$" => "")
+genotypes = "line_" .* lines
 
-# Fixed effects (the intercept must be explicit: modelmatrix does not add one)
-design = DataFrame(dummy = zeros(length(samples)), sex = sexes, line = lines)
-X = modelmatrix(@formula(dummy ~ 1 + sex + line + sex & line), design)
-
-write_standardized(outdir, samples, genotypes, genes, expressions, X)
+# Write
+writedlm(joinpath(outdir, "geneexpression.tsv"), expressions, '\t')
+writedlm(joinpath(outdir, "genes.tsv"), genes)
+CSV.write(joinpath(outdir, "samples.tsv"), DataFrame(sample = samples, genotype = genotypes), delim = '\t')
+CSV.write(joinpath(outdir, "covariates.tsv"), DataFrame(sex = sexes, line = lines), delim = '\t')
+println("Wrote $(length(samples)) samples and $(length(genes)) genes to $(outdir)")
