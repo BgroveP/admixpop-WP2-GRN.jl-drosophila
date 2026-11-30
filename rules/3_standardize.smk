@@ -46,6 +46,11 @@ def plink_source(wildcards, input):
         return "--bfile data/initial/dgrp/genotypes"
     return f"--vcf {input.geno}"
 
+# A one-column --keep file only matches samples without a family id (FID).
+# The DGRP fam has FIDs, so the keep file gets FID and IID from the fam.
+def plink_fam(wildcards):
+    return "data/initial/dgrp/genotypes.fam" if wildcards.dataset == "dgrp" else ""
+
 rule standardize_genotypes:
     input:
         unpack(standardize_genotypes_input)
@@ -53,14 +58,23 @@ rule standardize_genotypes:
         expand("data/standardized/{{dataset}}/genotypes.{ext}", ext = plinkextensions)
     params:
         source = plink_source,
+        fam = plink_fam,
         outprefix = "data/standardized/{dataset}/genotypes"
     resources:
         mem_mb = 8000
     shell:
         r"""
+            set -euo pipefail
+            if [ -n "{params.fam}" ]; then
+                awk 'NR == FNR {{ keep[$1]; next }} $2 in keep {{ print $1, $2 }}' \
+                    {input.keep} {params.fam} > {params.outprefix}.plinkkeep
+            else
+                cp {input.keep} {params.outprefix}.plinkkeep
+            fi
+
             plink2 {params.source}             \
                   --allow-extra-chr            \
-                  --keep {input.keep}          \
+                  --keep {params.outprefix}.plinkkeep \
                   --memory {resources.mem_mb}  \
                   --make-bed                   \
                   --out {params.outprefix}
