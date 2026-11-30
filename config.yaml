@@ -5,7 +5,7 @@
 # Filtering
 filters: 
   maf: 0.01
-  ld: {window: 4000, step: 5, r2: 0.2}
+  ld: {window: 4000, step: 5, r2: 0.2, r2_global: 0.8}   # r2_global: across-chromosome pruning
   chromosomes: "2L,2R,3L,3R,4"
   cis_eqtl_genes_only: true   # Pallares: only genes with a cis-eQTL (false: all genes)
 

@@ -23,6 +23,7 @@ def grn_targets():
 rule endpoint:
     input:
         expand("data/standardized/{dataset}/{file}", dataset = DATASETS, file = STANDARDIZEDFILES),
+        expand("data/final/{dataset}/genotypes.{ext}", dataset = DATASETS, ext = plinkextensions),
         # expand("data/final/{dataset}/{file}", dataset = DATASETS, file = FINALFILES),   # enable when the filter rules exist
         # grn_targets()   # enable when rules/3_analysis.smk is included
     output:
@@ -37,3 +38,4 @@ include: "rules/0_helpers.smk"
 include: "rules/1_download.smk"
 include: "rules/2_phase.smk"
 include: "rules/3_standardize.smk"
+include: "rules/4_filter.smk"

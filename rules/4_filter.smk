@@ -1,0 +1,106 @@
+
+# ============================================================
+# Genotype filtering and LD pruning (same rules for all datasets)
+# ============================================================
+# Settings in config.yaml (filters).
+
+# MAF filtering: autosomal biallelic SNPs without missing genotypes
+rule filter_genotypes:
+    input:
+        expand("data/standardized/{{dataset}}/genotypes.{ext}", ext = plinkextensions)
+    output:
+        expand("data/filtered/{{dataset}}/genotypes.{ext}", ext = plinkextensions)
+    params:
+        inprefix = "data/standardized/{dataset}/genotypes",
+        outprefix = "data/filtered/{dataset}/genotypes",
+        maf = config["filters"]["maf"],
+        chromosomes = config["filters"]["chromosomes"]
+    resources:
+        mem_mb = 8000
+    shell:
+        r"""
+        plink2 --bfile {params.inprefix}       \
+               --allow-extra-chr               \
+               --chr {params.chromosomes}      \
+               --snps-only just-acgt           \
+               --max-alleles 2                 \
+               --maf {params.maf}              \
+               --geno 0                        \
+               --memory {resources.mem_mb}     \
+               --make-bed                      \
+               --out {params.outprefix}
+        """
+
+# LD pruning: window size (variants), step size (variants) and r2 threshold
+# (filters: ld), passed to plink2 --indep-pairwise
+rule prune_genotypes:
+    input:
+        expand("data/filtered/{{dataset}}/genotypes.{ext}", ext = plinkextensions)
+    output:
+        expand("data/pruned/{{dataset}}/genotypes.{ext}", ext = plinkextensions)
+    params:
+        inprefix = "data/filtered/{dataset}/genotypes",
+        outprefix = "data/pruned/{dataset}/genotypes",
+        window = config["filters"]["ld"]["window"],
+        step = config["filters"]["ld"]["step"],
+        r2 = config["filters"]["ld"]["r2"]
+    resources:
+        mem_mb = 8000,
+        runtime = 120
+    threads:
+        4
+    shell:
+        r"""
+        plink2 --bfile {params.inprefix}                                    \
+               --allow-extra-chr                                            \
+               --indep-pairwise {params.window} {params.step} {params.r2}   \
+               --threads {threads}                                          \
+               --memory {resources.mem_mb}                                  \
+               --out {params.outprefix}
+
+        plink2 --bfile {params.inprefix}               \
+               --allow-extra-chr                       \
+               --extract {params.outprefix}.prune.in   \
+               --memory {resources.mem_mb}             \
+               --make-bed                              \
+               --out {params.outprefix}
+        """
+
+# Across-chromosome LD pruning of the pruned genotypes (plink only prunes within
+# chromosomes): SNPs in .bim order, a SNP is kept if its r2 with every SNP kept
+# so far is below filters: ld: r2_global
+rule prune_genotypes_global:
+    input:
+        geno = expand("data/pruned/{{dataset}}/genotypes.{ext}", ext = plinkextensions),
+        jlscript = "src/prune_global.jl"
+    output:
+        expand("data/final/{{dataset}}/genotypes.{ext}", ext = plinkextensions)
+    params:
+        inprefix = "data/pruned/{dataset}/genotypes",
+        outprefix = "data/final/{dataset}/genotypes",
+        r2 = config["filters"]["ld"]["r2_global"]
+    resources:
+        mem_mb = 32000,
+        runtime = 240
+    threads:
+        8
+    shell:
+        r"""
+        set -euo pipefail
+        plink2 --bfile {params.inprefix}       \
+               --allow-extra-chr               \
+               --export A                      \
+               --memory 8000                   \
+               --out {params.outprefix}
+
+        julia --project=. -t {threads} {input.jlscript} {params.outprefix}.raw {params.inprefix}.bim \
+              {params.r2} {params.outprefix}.prune.in
+        rm {params.outprefix}.raw
+
+        plink2 --bfile {params.inprefix}               \
+               --allow-extra-chr                       \
+               --extract {params.outprefix}.prune.in   \
+               --memory 8000                           \
+               --make-bed                              \
+               --out {params.outprefix}
+        """
