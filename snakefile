@@ -25,6 +25,11 @@ rule endpoint:
         touch {output}
         """
 
-#
-include: "rules/data_download_and_preparation.smk"
-include: "rules/analysis.smk"
+# snakemake file
+include: "rules/0_helpers.smk"
+include: "rules/1_download.smk"
+include: "rules/2_filter.smk"
+
+
+
+
