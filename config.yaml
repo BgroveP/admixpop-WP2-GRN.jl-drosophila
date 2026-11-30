@@ -12,24 +12,23 @@ filters:
 # URLs
 urls:
   dgrp:
-    geneexpression.txt.gz: "https://ftp.ncbi.nlm.nih.gov/geo/series/GSE117nnn/GSE117850/suppl/GSE117850%5FDGRP%5FGEO%5FTable%5F1%5FGene%5FLog2%5FFPKM%2Etxt%2Egz"
-    genelist.xlsx: "https://genome.cshlp.org/content/genome/suppl/2020/03/18/gr.257592.119.DC1/Supplemental_Table_S2.xlsx.xlsx"
-    genelist_signif.xlsx: "https://genome.cshlp.org/content/genome/suppl/2020/03/18/gr.257592.119.DC1/Supplemental_Table_S5.xlsx.xlsx"
+    geneexpression.txt: "https://ftp.ncbi.nlm.nih.gov/geo/series/GSE117nnn/GSE117850/suppl/GSE117850%5FDGRP%5FGEO%5FTable%5F1%5FGene%5FLog2%5FFPKM%2Etxt%2Egz"
+    genes.xlsx: "https://genome.cshlp.org/content/genome/suppl/2020/03/18/gr.257592.119.DC1/Supplemental_Table_S2.xlsx.xlsx"
+    genes_subset.xlsx: "https://genome.cshlp.org/content/genome/suppl/2020/03/18/gr.257592.119.DC1/Supplemental_Table_S5.xlsx.xlsx"
     genotypes.bed: "https://quantgenet.msu.edu/dgrp/data/dgrp2.biallelic.common.bed"
     genotypes.bim: "https://quantgenet.msu.edu/dgrp/data/dgrp2.biallelic.common.bim"
     genotypes.fam: "https://quantgenet.msu.edu/dgrp/data/dgrp2.biallelic.common.fam"
-  # Pallares (outbred population) on Edmond: local file name -> Edmond file name
   pallares:
     doi: "doi:10.17617/3.8JLETW"
     api: "https://edmond.mpg.de/api"
-  pallares_body:
+  pallares_shared:
     genotypes.vcf.gz: "Nex_Dmel_OutbredPopulation.vcf.gz"                                 # whole population, imputed later
+  pallares_body:
     geneexpression.fam: "ctrl_headbody.final.bodyonlynorelatedness1.939ind.Sep221.fam"   # columns 6+: expressions
     geneorder.tsv: "geneorderFAMfile_body_939ind.Sep221.txt"
     covariates.tsv: "ctrl_headbody.final.body.covs.forGemma.939ind.Sep221"
     cis_eqtl.tsv: "TableS6A_GEMMAoutput_cisbody.txt"
   pallares_head:
-    genotypes.vcf.gz: "Nex_Dmel_OutbredPopulation.vcf.gz"                                 # whole population, imputed later
     geneexpression.fam: "ctrl_headbody.final.headonlynorelatedness1.940ind.Sep221.fam"   # columns 6+: expressions
     geneorder.tsv: "geneorderFAMfile_head_940ind.Sep221.txt"
     covariates.tsv: "ctrl_headbody.final.head.covs.forGemma.940ind.Sep221"

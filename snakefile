@@ -4,8 +4,10 @@ configfile: "config.yaml"
 
 #
 plinkextensions = ["bim", "fam", "bed"]
-PALLARES = ["pallares_body", "pallares_head"]      # Pallares datasets (one per tissue)
+PALLARES = ["pallares_body", "pallares_head"] 
+PALLARES2 = ["pallares_body", "pallares_head", "pallares_shared"] 
 DATASETS = ["dgrp"] + PALLARES
+DATASETS2 = ["dgrp"] + PALLARES2
 STANDARDIZEDFILES = ["geneexpression.tsv", "samples.tsv", "fixeddesignmatrix.tsv",
                      "genotypes.bed", "genotypes.bim", "genotypes.fam"]
 FINALFILES = ["geneexpressions.csv", "genes.csv", "samples.csv", "genotypes.csv", "fixeddesignmatrix.tsv"]

@@ -3,13 +3,13 @@
 # Beagle phases the genotypes and imputes the missing calls. 
 # Autosomal biallelic SNPs only. 
 
-rule prefilter_pallares:
+rule prefilter_pallares_for_phasing:
     input:
-        "data/initial/{pallares}/genotypes.vcf.gz"
+        "data/initial/pallares_shared/genotypes.vcf.gz"
     output:
-        "data/phased/{pallares}/prefiltered.vcf.gz"
+        "data/phased/pallares_shared/input.vcf.gz"
     params:
-        outprefix = "data/phased/{pallares}/prefiltered",
+        outprefix = "data/phased/pallares_shared/input",
         chromosomes = config["filters"]["chromosomes"]
     resources:
         mem_mb = 8000
@@ -32,11 +32,11 @@ rule prefilter_pallares:
 # Phasing and imputation of the missing genotypes
 rule phase_pallares:
     input:
-        "data/phased/{pallares}/prefiltered.vcf.gz"
+        "data/phased/pallares_shared/input.vcf.gz"
     output:
-        "data/phased/{pallares}/genotypes.vcf.gz"
+        "data/phased/pallares_shared/genotypes.vcf.gz"
     params:
-        outprefix = "data/phased/{pallares}/genotypes",
+        outprefix = "data/phased/pallares_shared/genotypes",
         javamem = lambda wc, resources: int(resources.mem_mb * 0.9)
     resources:
         mem_mb = 32000,

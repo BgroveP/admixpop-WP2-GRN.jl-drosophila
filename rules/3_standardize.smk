@@ -2,10 +2,11 @@
 # Every dataset is brought to the same files in data/standardized/{dataset}/,
 # so that all downstream rules are the same for all datasets:
 #   genotypes.{bed,bim,fam}  genotypes of the individuals with expressions (plink, IID = genotype id)
-#   geneexpression.tsv       samples x genes; header: sample, gene ids
-#   samples.tsv              header: sample, genotype
-#   fixeddesignmatrix.tsv    fixed-effect design matrix, rows as in samples.tsv
-#   genotypes.keep           genotype ids with expressions
+#   geneexpression.tsv       samples x genes. No header
+#   samples.tsv              
+#   covariates.tsv    
+#   genes.tsv      
+#   genes_subset.tsv
 
 # Expressions, samples and fixed effects (dataset-specific script)
 def standardize_expressions_input(wildcards):
@@ -50,6 +51,22 @@ def plink_source(wildcards, input):
 # The DGRP fam has FIDs, so the keep file gets FID and IID from the fam.
 def plink_fam(wildcards):
     return "data/initial/dgrp/genotypes.fam" if wildcards.dataset == "dgrp" else ""
+
+rule standardize_genotypes_dgrp:
+    input:
+        expand("data/initial/dgrp/genotypes.{ext}", ext = plinkextensions)
+    output:
+        expand("data/standardized/dgrp/genotypes.{ext}", ext = plinkextensions)
+    shell:
+        "cp {input} {output}"
+
+rule standardize_expressions_dgrp:
+    input:
+        expand("data/initial/dgrp/genotypes.{ext}", ext = plinkextensions)
+    output:
+        expand("data/standardized/dgrp/genotypes.{ext}", ext = plinkextensions)
+    shell:
+        "cp {input} {output}"
 
 rule standardize_genotypes:
     input:
