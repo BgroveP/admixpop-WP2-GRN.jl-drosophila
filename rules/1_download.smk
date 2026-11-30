@@ -1,12 +1,12 @@
 
-# DGRP (purebred lines): one job per file in config["dgrp"]["urls"]
+# DGRP (purebred lines): one job per file in config["urls"]["dgrp"]
 rule download_dgrp:
     output:
         "data/initial/dgrp/{file}"
     wildcard_constraints:
         file = "|".join(re.escape(f) for f in config["urls"]["dgrp"])
     params:
-        url = lambda wc: config["urls"]["urls"][wc.file]
+        url = lambda wc: config["urls"]["dgrp"][wc.file]
     shell:
         r"""
         set -euo pipefail
@@ -21,25 +21,41 @@ rule gunzip_dgrp:
     shell:
         "gzip -dc {input} > {output}"
 
-# Outbred population (Edmond): one job per file; the file id is looked up by name
+# List of genes (one per line), as for the Pallares dataset:
+# genes expressed in the DGRP and part of a network in the paper
+rule genelist_dgrp:
+    input:
+        genelist = "data/initial/dgrp/genelist.xlsx",
+        signif = "data/initial/dgrp/genelist_signif.xlsx",
+        jlscript = "src/genelist_dgrp.jl"
+    output:
+        "data/initial/dgrp/genes.tsv"
+    shell:
+        r"""
+        julia --project=. {input.jlscript} {input.genelist} {input.signif} {output}
+        """
+
+# Pallares (outbred population, Edmond): one job per file; the local name is
+# the key in config["urls"]["pallares"] and the Edmond file name its value
 rule download_pallares:
     output:
-        "data/initial/outbred/{file}"
+        "data/initial/pallares/{file}"
     wildcard_constraints:
-        file = "|".join(re.escape(f) for f in outbred_files())
+        file = "|".join(re.escape(f) for f in pallares_files())
     params:
         doi = config["urls"]["pallares"]["doi"],
-        api = config["urls"]["pallares"]["api"]
+        api = config["urls"]["pallares"]["api"],
+        remote = lambda wc: config["urls"]["pallares"][wc.file]
     resources:
         runtime = 240
     shell:
         r"""
         set -euo pipefail
         id=$(curl -sSfL "{params.api}/datasets/:persistentId?persistentId={params.doi}" \
-             | jq -r --arg f "{wildcards.file}" \
+             | jq -r --arg f "{params.remote}" \
                   '.data.latestVersion.files[] | select(.dataFile.filename == $f) | .dataFile.id')
         if [ -z "$id" ]; then
-            echo "File {wildcards.file} not found in {params.doi}" >&2
+            echo "File {params.remote} not found in {params.doi}" >&2
             exit 1
         fi
         curl -sSfL -o {output}.part "{params.api}/access/datafile/$id"
