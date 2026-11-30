@@ -1,4 +1,9 @@
 
+# All downloads: `snakemake download`
+rule download:
+    input:
+        download_files()
+
 # DGRP (purebred lines): one job per file in config["urls"]["dgrp"]
 rule download_dgrp:
     output:
@@ -30,6 +35,8 @@ rule genelist_dgrp:
         jlscript = "src/genelist_dgrp.jl"
     output:
         "data/initial/dgrp/genes.tsv"
+    resources:
+        mem_mb = 4000
     shell:
         r"""
         julia --project=. {input.jlscript} {input.genelist} {input.signif} {output}

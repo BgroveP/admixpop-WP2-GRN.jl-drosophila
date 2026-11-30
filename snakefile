@@ -4,7 +4,7 @@ configfile: "config.yaml"
 
 #
 plinkextensions = ["bim", "fam", "bed"]
-DATASETS = list(config["datasets"])
+DATASETS = list(config.get("datasets", []))
 FINALFILES = ["geneexpressions.csv", "genes.csv", "samples.csv", "genotypes.csv", "fixeddesignmatrix.tsv"]
 
 wildcard_constraints:
@@ -13,11 +13,12 @@ wildcard_constraints:
 def grn_targets():
     return [f"results/{dataset}/grn/Q_effects.bin.gz" for dataset in (config.get("grn") or {})]
 
-# Final data for every dataset and the GRN analyses listed in config.yaml
+# Downloaded data, final data for every dataset and the GRN analyses listed in config.yaml
 rule endpoint:
     input:
+        lambda wc: download_files(),
         expand("data/final/{dataset}/{file}", dataset = DATASETS, file = FINALFILES),
-        grn_targets()
+        # grn_targets()   # enable when rules/3_analysis.smk is included
     output:
         "results/yes.txt",
     shell:
