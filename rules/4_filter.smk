@@ -104,3 +104,29 @@ rule prune_genotypes_global:
                --make-bed                              \
                --out {params.outprefix}
         """
+
+# ============================================================
+# Gene expression filtering (same rule for all datasets)
+# ============================================================
+# Genes in the gene subset; genes that are too highly correlated with another
+# gene are removed (genes in column order, a gene is kept if its |correlation|
+# with every gene kept so far is below filters: geneexpression_cor)
+rule filter_geneexpression:
+    input:
+        expressions = "data/standardized/{dataset}/geneexpression.tsv",
+        genes = "data/standardized/{dataset}/genes.tsv",
+        subset = "data/standardized/{dataset}/genes_subset.tsv",
+        jlscript = "src/filter_geneexpression.jl"
+    output:
+        "data/final/{dataset}/geneexpression.tsv",
+        "data/final/{dataset}/genes.tsv"
+    params:
+        maxcor = config["filters"]["geneexpression_cor"],
+        outdir = "data/final/{dataset}"
+    resources:
+        mem_mb = 16000
+    shell:
+        r"""
+        julia --project=. {input.jlscript} {input.expressions} {input.genes} {input.subset} \
+              {params.maxcor} {params.outdir}
+        """

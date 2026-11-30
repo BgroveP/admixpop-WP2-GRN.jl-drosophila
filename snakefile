@@ -24,6 +24,7 @@ rule endpoint:
     input:
         expand("data/standardized/{dataset}/{file}", dataset = DATASETS, file = STANDARDIZEDFILES),
         expand("data/final/{dataset}/genotypes.{ext}", dataset = DATASETS, ext = plinkextensions),
+        expand("data/final/{dataset}/{file}", dataset = DATASETS, file = ["geneexpression.tsv", "genes.tsv"]),
         # expand("data/final/{dataset}/{file}", dataset = DATASETS, file = FINALFILES),   # enable when the filter rules exist
         # grn_targets()   # enable when rules/3_analysis.smk is included
     output:
