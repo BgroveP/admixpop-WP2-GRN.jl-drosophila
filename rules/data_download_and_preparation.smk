@@ -6,20 +6,6 @@ import re
 
 # The outbred VCF has many missing calls: impute (and phase) once for the
 # whole population; the tissue datasets are subset from it afterwards.
-rule phase_outbred_genotypes:
-    input:
-        "data/initial/outbred/" + config["outbred"]["vcf"]
-    output:
-        "data/phased/outbred/genotypes.vcf.gz"
-    params:
-        outprefix = "data/phased/outbred/genotypes"
-    resources:
-        mem_mb = 16000,
-        runtime = 180
-    threads:
-        10
-    shell:
-        "beagle gt={input} impute=true out={params.outprefix} nthreads={threads}"
 
 # Individuals with expression data in an outbred tissue (IID = column 2 of the fam)
 rule outbred_sample_list:
