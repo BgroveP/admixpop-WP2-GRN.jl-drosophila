@@ -1,29 +1,36 @@
-# Order genotypes (plink .raw) as the expression samples
-# Usage: julia subset_genotypes.jl <genotypes.raw> <samples.csv> <output.csv>
-#   samples.csv: no header, columns: expression sample id, genotype id (IID)
+
+# Genotypes in GRN.jl format: one row per sample (rows as in samples.tsv), one
+# column per SNP (allele counts 0/1/2). A genotype shared by several samples
+# (DGRP: one line, several samples) is repeated.
+# Usage: julia subset_genotypes.jl <genotypes.raw> <genotypes.bim> <samples.tsv> <outdir>
+#   genotypes.raw: plink2 --export A (columns after PHENOTYPE: one per SNP, in .bim order)
+#   samples.tsv:   header: sample, genotype (genotype = IID in the genotype data)
+# Output (in <outdir>): genotypes.csv (no header), loci.csv (SNP id of each column)
 using CSV
 using DataFrames
+using DelimitedFiles
 
 # Input
-genofile, samplefile, outfile = ARGS
+rawfile, bimfile, samplefile, outdir = ARGS
 
-# Read the genotypes
-## Leading sample columns (FID may be absent) end with PHENOTYPE
-header = split(readline(genofile))
+# Genotypes; the leading sample columns (FID may be absent) end with PHENOTYPE
+header = split(readline(rawfile))
 nsamplecols = findfirst(==("PHENOTYPE"), header)
-genotypes = CSV.read(genofile, DataFrame, types = Int, drop = 1:nsamplecols)
-genosamples = CSV.read(genofile, DataFrame, select = ["IID"], types = String)
+genotypes = Matrix{Int}(CSV.read(rawfile, DataFrame, drop = 1:nsamplecols, missingstring = "NA"))
+genosamples = CSV.read(rawfile, DataFrame, select = ["IID"], types = String).IID
+loci = CSV.read(bimfile, DataFrame, header = false, delim = '\t', types = String)[:, 2]
+size(genotypes, 2) == length(loci) || error("$(rawfile) has $(size(genotypes, 2)) SNPs, but $(bimfile) has $(length(loci))")
 
-# Read the gene expression samples
-samples = CSV.read(samplefile, DataFrame, header = ["sample", "genotype"], types = String)
-
-# Make sure that all samples with expressions have genotypes
-missingids = setdiff(samples.genotype, genosamples.IID)
+# Samples with gene expressions; all must have genotypes
+samples = CSV.read(samplefile, DataFrame, types = String)
+missingids = setdiff(samples.genotype, genosamples)
 isempty(missingids) || error("$(length(missingids)) samples with gene expression have no genotype, e.g. $(first(missingids))")
 
-# Create genotype row vector
-genorow = Dict(id => i for (i, id) in enumerate(genosamples.IID))
-genoroworder = [genorow[id] for id in samples.genotype]
+# One genotype row per sample
+genorow = Dict(id => i for (i, id) in enumerate(genosamples))
+M = genotypes[[genorow[id] for id in samples.genotype], :]
 
-# Write files
-CSV.write(outfile, genotypes[genoroworder,:], header = false)
+# Write
+writedlm(joinpath(outdir, "genotypes.csv"), M, ',')
+writedlm(joinpath(outdir, "loci.csv"), loci)
+println("Wrote genotypes of $(size(M, 1)) samples ($(length(unique(samples.genotype))) genotypes) and $(size(M, 2)) SNPs")

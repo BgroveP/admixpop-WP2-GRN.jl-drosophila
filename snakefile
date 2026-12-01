@@ -10,7 +10,7 @@ DATASETS = ["dgrp"] + PALLARES
 DATASETS2 = ["dgrp"] + PALLARES2
 STANDARDIZEDFILES = ["geneexpression.tsv", "genes.tsv", "genes_subset.tsv", "samples.tsv", "covariates.tsv",
                      "genotypes.bed", "genotypes.bim", "genotypes.fam"]
-FINALFILES = ["geneexpressions.csv", "genes.csv", "samples.csv", "genotypes.csv", "fixeddesignmatrix.tsv"]
+FINALFILES = ["geneexpressions.csv", "genotypes.csv", "fixeddesignmatrix.csv", "genes.csv", "loci.csv", "samples.csv"]
 
 wildcard_constraints:
     dataset = "|".join(DATASETS),
@@ -19,14 +19,12 @@ wildcard_constraints:
 def grn_targets():
     return [f"results/{dataset}/grn/Q_effects.bin.gz" for dataset in (config.get("grn") or {})]
 
-# Standardized data for every dataset (later: final data and the GRN analyses listed in config.yaml)
+# Standardized and final data (GRN.jl input) for every dataset (later: the GRN analyses listed in config.yaml)
 rule endpoint:
     input:
         expand("data/standardized/{dataset}/{file}", dataset = DATASETS, file = STANDARDIZEDFILES),
-        expand("data/final/{dataset}/genotypes.{ext}", dataset = DATASETS, ext = plinkextensions),
-        expand("data/final/{dataset}/{file}", dataset = DATASETS, file = ["geneexpression.tsv", "genes.tsv"]),
-        # expand("data/final/{dataset}/{file}", dataset = DATASETS, file = FINALFILES),   # enable when the filter rules exist
-        # grn_targets()   # enable when rules/3_analysis.smk is included
+        expand("data/final/{dataset}/{file}", dataset = DATASETS, file = FINALFILES),
+        # grn_targets()   # enable when rules/6_GRN.smk is included
     output:
         "results/yes.txt",
     shell:
@@ -40,3 +38,4 @@ include: "rules/1_download.smk"
 include: "rules/2_phase.smk"
 include: "rules/3_standardize.smk"
 include: "rules/4_filter.smk"
+include: "rules/5_GRNprep.smk"

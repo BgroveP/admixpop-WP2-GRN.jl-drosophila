@@ -3,7 +3,7 @@ rule grn:
     input:
         "data/final/{dataset}/geneexpressions.csv",
         "data/final/{dataset}/genotypes.csv",
-        "data/final/{dataset}/fixeddesignmatrix.tsv",
+        "data/final/{dataset}/fixeddesignmatrix.csv",
         "Project.toml",
         jlscript = "src/run_GRN.jl"
     output:

@@ -74,10 +74,10 @@ rule prune_genotypes_global:
         geno = expand("data/pruned/{{dataset}}/genotypes.{ext}", ext = plinkextensions),
         jlscript = "src/prune_global.jl"
     output:
-        expand("data/final/{{dataset}}/genotypes.{ext}", ext = plinkextensions)
+        expand("data/selected/{{dataset}}/genotypes.{ext}", ext = plinkextensions)
     params:
         inprefix = "data/pruned/{dataset}/genotypes",
-        outprefix = "data/final/{dataset}/genotypes",
+        outprefix = "data/selected/{dataset}/genotypes",
         r2 = config["filters"]["ld"]["r2_global"]
     resources:
         mem_mb = 32000,
@@ -118,11 +118,11 @@ rule filter_geneexpression:
         subset = "data/standardized/{dataset}/genes_subset.tsv",
         jlscript = "src/filter_geneexpression.jl"
     output:
-        "data/final/{dataset}/geneexpression.tsv",
-        "data/final/{dataset}/genes.tsv"
+        "data/selected/{dataset}/geneexpression.tsv",
+        "data/selected/{dataset}/genes.tsv"
     params:
         maxcor = config["filters"]["geneexpression_cor"],
-        outdir = "data/final/{dataset}"
+        outdir = "data/selected/{dataset}"
     resources:
         mem_mb = 16000
     shell:
