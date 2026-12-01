@@ -1,4 +1,6 @@
 
+# GRN.jl for every dataset; iterations (start:step:stop) from grn: iterations in config.yaml.
+# Output in results/{dataset}/grn/.
 rule grn:
     input:
         "data/final/{dataset}/geneexpressions.csv",
@@ -11,7 +13,7 @@ rule grn:
     params:
         datadir = "data/final/{dataset}",
         outdir = "results/{dataset}/grn",
-        iterations = lambda wc: config["grn"][wc.dataset]
+        iterations = config["grn"]["iterations"]
     threads:
         30
     resources:
@@ -19,5 +21,5 @@ rule grn:
         runtime = 9000
     shell:
         r"""
-            julia --project=. -t auto {input.jlscript} {params.datadir} {params.outdir} {params.iterations}
+            julia --project=. -t {threads} {input.jlscript} {params.datadir} {params.outdir} {params.iterations}
         """

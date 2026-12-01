@@ -17,14 +17,14 @@ wildcard_constraints:
     pallares = "|".join(PALLARES)
 
 def grn_targets():
-    return [f"results/{dataset}/grn/Q_effects.bin.gz" for dataset in (config.get("grn") or {})]
+    return [f"results/{dataset}/grn/Q_effects.bin.gz" for dataset in DATASETS]
 
-# Standardized and final data (GRN.jl input) for every dataset (later: the GRN analyses listed in config.yaml)
+# Standardized and final data (GRN.jl input), and the GRN analysis, for every dataset
 rule endpoint:
     input:
         expand("data/standardized/{dataset}/{file}", dataset = DATASETS, file = STANDARDIZEDFILES),
         expand("data/final/{dataset}/{file}", dataset = DATASETS, file = FINALFILES),
-        # grn_targets()   # enable when rules/6_GRN.smk is included
+        grn_targets(),
     output:
         "results/yes.txt",
     shell:
@@ -39,3 +39,4 @@ include: "rules/2_phase.smk"
 include: "rules/3_standardize.smk"
 include: "rules/4_filter.smk"
 include: "rules/5_GRNprep.smk"
+include: "rules/6_GRN.smk"

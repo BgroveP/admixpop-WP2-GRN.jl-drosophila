@@ -61,7 +61,7 @@ rule final_genotypes:
         """
 
 # Fixed-effect design matrix (dataset-specific model)
-# DGRP: intercept + sex + line + sex*line
+# DGRP: intercept + sex (no line effect, see src/fixeddesignmatrix_dgrp.jl)
 rule final_designmatrix_dgrp:
     input:
         covariates = "data/standardized/dgrp/covariates.tsv",
