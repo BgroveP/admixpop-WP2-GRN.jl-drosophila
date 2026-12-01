@@ -6,7 +6,8 @@ using GRN
 
 # Input
 datadir, outdir, iterationstring = ARGS
-iterations = range(parse.(Int, split(iterationstring, ":"))...)
+start, step, stop = parse.(Int, split(iterationstring, ":"))
+iterations = start:step:stop   # not range(start, step, stop): that is range(start, stop, length)
 tmpdir = joinpath(tempname(), outdir)
 
 # Load the input
