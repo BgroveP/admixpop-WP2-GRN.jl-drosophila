@@ -11,6 +11,9 @@ DATASETS2 = ["dgrp"] + PALLARES2
 STANDARDIZEDFILES = ["geneexpression.tsv", "genes.tsv", "genes_subset.tsv", "samples.tsv", "covariates.tsv",
                      "genotypes.bed", "genotypes.bim", "genotypes.fam"]
 FINALFILES = ["geneexpressions.csv", "genotypes.csv", "fixeddesignmatrix.csv", "genes.csv", "loci.csv", "samples.csv"]
+RESULTPLOTS = ["ess_histograms", "ess_scatter"] + \
+              [f"{par}trace{kind}" for par in ["Rvar", "Gpi", "Qpi"]
+                                   for kind in ["", "_worst", "_normalized", "_normalized_worst"]]
 
 wildcard_constraints:
     dataset = "|".join(DATASETS),
@@ -19,12 +22,13 @@ wildcard_constraints:
 def grn_targets():
     return [f"results/{dataset}/grn/Q_effects.bin.gz" for dataset in DATASETS]
 
-# Standardized and final data (GRN.jl input), and the GRN analysis, for every dataset
+# Standardized and final data (GRN.jl input), the GRN analysis and its diagnostics, for every dataset
 rule endpoint:
     input:
         expand("data/standardized/{dataset}/{file}", dataset = DATASETS, file = STANDARDIZEDFILES),
         expand("data/final/{dataset}/{file}", dataset = DATASETS, file = FINALFILES),
         grn_targets(),
+        expand("results/{dataset}/plots/{plot}.png", dataset = DATASETS, plot = RESULTPLOTS),
     output:
         "results/yes.txt",
     shell:
@@ -40,3 +44,4 @@ include: "rules/3_standardize.smk"
 include: "rules/4_filter.smk"
 include: "rules/5_GRNprep.smk"
 include: "rules/6_GRN.smk"
+include: "rules/7_results.smk"
