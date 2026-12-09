@@ -35,6 +35,16 @@ urls:
     covariates.tsv: "ctrl_headbody.final.head.covs.forGemma.940ind.Sep221"
     cis_eqtl.tsv: "TableS6B_GEMMAoutput_cishead.txt"
 
+# FlyBase gene map tables (gene coordinates, used to place genes in the plots).
+# The release must match the genome build of the genotypes: FB2014_03 is the last
+# release with genome release 5 coordinates (DGRP2); later releases are release 6.
+flybase:
+  url: "https://s3ftp.flybase.org/releases/FB{release}/precomputed_files/genes/gene_map_table_fb_{release}.tsv.gz"
+  release:
+    dgrp: "2014_03"            # DGRP2 genotypes: genome release 5
+    pallares_body: "2026_03"   # assumed genome release 6
+    pallares_head: "2026_03"
+
 # GRN settings
 grn:
   iterations: "1000:10:70000"

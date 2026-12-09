@@ -1,3 +1,19 @@
+# Genomic positions of the analysed genes, from the FlyBase gene map table of the
+# release that matches the genome build of the dataset (config.yaml: flybase)
+rule gene_positions:
+    input:
+        genes = "data/final/{dataset}/genes.csv",
+        table = lambda wc: f"data/initial/flybase/gene_map_table_fb_{config['flybase']['release'][wc.dataset]}.tsv",
+        jlscript = "src/gene_positions.jl"
+    output:
+        "data/annotation/{dataset}/gene_positions.tsv"
+    resources:
+        mem_mb = 4000
+    shell:
+        r"""
+        julia --project=. {input.jlscript} {input.genes} {input.table} {output}
+        """
+
 # Results of the GRN.jl run of a dataset (src/results.jl): convergence diagnostics
 # (ESS and trace plots of Rvar, Gpi and Qpi), the network (results/{dataset}/grn.tsv)
 # with a Circos plot of the gene-gene effects and, for the Pallares datasets, the
@@ -8,6 +24,7 @@ rule results:
         "results/{dataset}/grn/Q_effects.bin.gz",
         "data/final/{dataset}/genes.csv",
         "data/final/{dataset}/loci.csv",
+        "data/annotation/{dataset}/gene_positions.tsv",
         jlscript = "src/results.jl"
     output:
         expand("results/{{dataset}}/plots/{plot}.png", plot = RESULTPLOTS)

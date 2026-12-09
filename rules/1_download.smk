@@ -47,3 +47,19 @@ rule download_pallares:
         curl -sSfL -o {output}.part "{params.api}/access/datafile/$id"
         mv {output}.part {output}
         """
+
+# FlyBase gene map table of a release (gene coordinates). The URL is in config.yaml.
+rule download_flybase:
+    output:
+        "data/initial/flybase/gene_map_table_fb_{release}.tsv"
+    wildcard_constraints:
+        release = r"\d{4}_\d{2}"
+    params:
+        url = lambda wc: config["flybase"]["url"].format(release = wc.release)
+    shell:
+        r"""
+        set -euo pipefail
+        curl -sSfL -o {output}.gz.part "{params.url}"
+        gzip -dc {output}.gz.part > {output}
+        rm -f {output}.gz.part
+        """
