@@ -436,15 +436,18 @@ identical = length(intersect(Set(zip(curregs.rs, curregs.gene)), Set(zip(preregs
 genes_cur, genes_pre = Set(curregs.gene), Set(preregs.gene)
 sharedsummary = DataFrame(
     measure = ["GRN.jl eQTL (marker-gene pairs)",
+               "GRN.jl eQTL markers (distinct)",
                "GRN.jl eQTL shared with a prior eQTL",
                "Prior eQTL (marker-gene pairs)",
+               "Prior eQTL markers (distinct)",
                "Prior eQTL shared with a GRN.jl eQTL",
                "Identical marker-gene pairs",
                "Genes with a GRN.jl eQTL",
                "Genes with a prior eQTL",
                "Genes with an eQTL in both",
                "Genes with a shared eQTL"],
-    n = [nrow(curregs), sum(shared_cur), nrow(preregs), sum(shared_pre), identical,
+    n = [nrow(curregs), length(unique(curregs.rs)), sum(shared_cur),
+         nrow(preregs), length(unique(preregs.rs)), sum(shared_pre), identical,
          length(genes_cur), length(genes_pre), length(intersect(genes_cur, genes_pre)),
          length(unique(curregs.gene[shared_cur]))])
 sharedsummary.window_bp .= bprange
