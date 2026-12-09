@@ -1,28 +1,48 @@
-# Convergence diagnostics of a GRN.jl run (based on preliminary_results.jl)
-# Plots, for the residual variances (Rvar) and the inclusion probabilities of
-# gene-gene (Gpi) and marker-gene (Qpi) effects, one value per gene:
-#   ess_histograms.png              ESS per gene (vertical line: number of stored iterations)
-#   ess_scatter.png                 ESS of Gpi and Qpi against the ESS of Rvar
-#   pi_histograms.png               posterior mean of Gpi and Qpi per gene
-#   {par}trace.png                  traces of all genes
-#   {par}trace_worst.png            traces of the 10 genes with the lowest ESS
-#   {par}trace_normalized.png       traces divided by the posterior mean
-#   {par}trace_normalized_worst.png
-# Usage: julia results.jl <grn output dir> <plot dir> <iterations: start:step:stop>
+# Results of a GRN.jl run of a dataset
+# 1. Convergence diagnostics, for the residual variances (Rvar) and the inclusion
+#    probabilities of gene-gene (Gpi) and marker-gene (Qpi) effects, one value per gene:
+#      ess_histograms.png              ESS per gene (vertical line: number of stored iterations)
+#      ess_scatter.png                 ESS of Gpi and Qpi against the ESS of Rvar
+#      pi_densities.png                posterior mean of Gpi and Qpi per gene
+#      {par}trace.png                  traces of all genes
+#      {par}trace_worst.png            traces of the 10 genes with the lowest ESS
+#      {par}trace_normalized.png       traces divided by the posterior mean
+#      {par}trace_normalized_worst.png
+# 2. The network (results/{dataset}/grn.tsv: regulator, target, type, pip) and a
+#    Circos plot of the gene-gene effects:
+#      circos_genes.png/.pdf
+# 3. Only when previously estimated cis-eQTL exist (data/initial/{dataset}/cis_eqtl.tsv,
+#    the Pallares datasets): overlap of the marker-gene effects with those eQTL
+#      eqtl_distance_histogram_{all,local}{,_rev}.png
+#      network_{i}_{gene}.{pdf,png,eps}
+#      circos_double.pdf
+# Usage: julia results.jl <dataset> <iterations: start:step:stop>
 using AlgebraOfGraphics
 using CairoMakie
+using CSV
 using DataFrames
+using GraphMakie
+using Graphs
 using GRN
+using NetworkLayout
 using StatsBase
+using Makie: Point2f
 
 # Input
-grndir, plotdir, iterationstring = ARGS
+dataset, iterationstring = ARGS
 start, step, stop = parse.(Int, split(iterationstring, ":"))
 iterations = start:step:stop   # the stored iterations of the chain
 nworst = 10
+
+# Directories
+grndir = "results/$(dataset)/grn"
+plotdir = "results/$(dataset)/plots"
+finaldir = "data/final/$(dataset)"
 mkpath(plotdir)
 
-# Files
+# ==================================================================
+# 1. Convergence diagnostics
+# ==================================================================
 paths = (Rvar = joinpath(grndir, "base_residual_variance.bin.gz"),
          Gpi = joinpath(grndir, "G_pi.bin.gz"),
          Qpi = joinpath(grndir, "Q_pi.bin.gz"))
@@ -84,3 +104,489 @@ for par in (:Rvar, :Gpi, :Qpi)
     traceplots(traces, esss[par], "$(par)trace")
     traceplots(traces ./ permutedims(means[par]), esss[par], "$(par)trace_normalized")
 end
+
+# ==================================================================
+# 2. The network and the gene-gene Circos plot
+# ==================================================================
+# Names of genes and markers (markers are named <chromosome>_<bp>[_...])
+genes = CSV.read(joinpath(finaldir, "genes.csv"), DataFrame, header = false).Column1
+markers = CSV.read(joinpath(finaldir, "loci.csv"), DataFrame, header = false).Column1
+nmarkers = length(markers)
+# Significance limits on the pip, Bonferroni-like per effect type: 1 - 0.05/n
+piplimit = (gene = 1 - 0.05 / ngenes, marker = 1 - 0.05 / nmarkers)
+markerchromosome(rs) = String(split(rs, "_")[1])
+markerbp(rs) = parse(Int, split(rs, "_")[2])
+
+# The network: all effects with a posterior inclusion probability >= 0.8
+netfile = "results/$(dataset)/grn.tsv"
+isfile(netfile) || summarize(grndir, threshold = 0.8, genes = genes, markers = markers, outfile = netfile)
+net = CSV.read(netfile, DataFrame, types = [String, String, Symbol, Float64])
+
+# Previously estimated cis-eQTL (Pallares datasets only), without chromosome 5
+eqtlfile = "data/initial/$(dataset)/cis_eqtl.tsv"
+haseqtl = isfile(eqtlfile)
+if haseqtl
+    prevest = CSV.read(eqtlfile, DataFrame)
+    deleteat!(prevest, prevest.chr .== 5)
+end
+
+# Chromosome sectors around the circle, arc length proportional to the bp span of
+# the markers; `extra` adds sectors of a fixed fraction (e.g. unplaced genes)
+function chromosome_sectors(chromosomes, bps; extra = Pair{String,Float64}[], gapfrac = 0.02)
+    spans = combine(groupby(DataFrame(chromosome = chromosomes, bp = bps), :chromosome),
+                    :bp => minimum => :minbp, :bp => maximum => :maxbp)
+    sort!(spans, :chromosome)
+    nsec = nrow(spans) + length(extra)
+    avail = 1 - gapfrac * nsec - sum(last.(extra); init = 0.0)
+    spans.lenfrac = avail .* (spans.maxbp .- spans.minbp .+ 1) ./ sum(spans.maxbp .- spans.minbp .+ 1)
+    for (name, frac) in extra
+        push!(spans, (chromosome = name, minbp = 0, maxbp = 1, lenfrac = frac))
+    end
+    spans.a0 = cumsum(spans.lenfrac) .- spans.lenfrac .+ gapfrac .* (0:nrow(spans)-1)
+    return spans
+end
+
+# Angle of a position on a chromosome sector
+function sectorangle(spans, ch, bp)
+    row = spans[findfirst(==(ch), spans.chromosome), :]
+    span = row.maxbp - row.minbp
+    t = span == 0 ? 0.5 : (bp - row.minbp) / span
+    return 2π * (row.a0 + row.lenfrac * clamp(t, 0, 1))
+end
+
+# White chromosome boxes with black edges and the chromosome name inside
+function draw_sectors!(ax, spans; radius, width, fontsize = 14)
+    for row in eachrow(spans)
+        pad = 0.004                                   # visible gap between boxes
+        a0, a1 = 2π * row.a0 + pad, 2π * (row.a0 + row.lenfrac) - pad
+        rout, rin = radius + width / 2, radius - width / 2
+        outer = [Point2f(rout * cos(a), rout * sin(a)) for a in range(a0, a1; length = 100)]
+        inner = [Point2f(rin * cos(a), rin * sin(a)) for a in range(a1, a0; length = 100)]
+        poly!(ax, vcat(outer, inner); color = :white, strokecolor = :black, strokewidth = 1.5)
+        amid = 2π * (row.a0 + row.lenfrac / 2)
+        t = text!(ax, radius .* Point2f(cos(amid), sin(amid)); text = string(row.chromosome),
+                  fontsize = fontsize, font = :bold, color = :grey20, align = (:center, :center))
+        translate!(t, 0, 0, 4)                        # labels above everything
+    end
+end
+
+# Circos plot of the gene-gene effects with pip >= `minpip`.
+# Genes are placed at their genomic position, approximated by their lead eQTL: the
+# previously estimated cis-eQTL with the lowest p-value when available, otherwise the
+# marker with the highest pip in the GRN. Genes without either are spread over an
+# "unplaced" sector. Links are curves through the centre, coloured by pip (the most
+# probable on top); gene dots are sized by the number of genes they regulate, and the
+# `nlabel` genes regulating the most genes are named.
+function circos_genes(net, markers; minpip, outfile, prevest = nothing, nlabel = 10)
+    gg = net[(net.type .=== :gene) .& (net.pip .>= minpip) .& (net.regulator .!= net.target), :]
+    sort!(gg, :pip)
+    println("Gene-gene effects with pip >= $(round(minpip, digits = 6)): $(nrow(gg))")
+    ggenes = unique(vcat(gg.regulator, gg.target))
+
+    # Lead marker of each gene
+    lead = Dict{String,String}()
+    mg = sort(net[net.type .=== :marker, :], :pip, rev = true)
+    for (r, t) in zip(mg.regulator, mg.target)
+        haskey(lead, t) || (lead[t] = r)
+    end
+    if prevest !== nothing
+        for row in eachrow(sort(prevest, :p_wald, rev = true))   # the lowest p-value wins
+            lead[row.gene] = row.rs
+        end
+    end
+    chromosomes = Set(markerchromosome.(markers))
+    hasposition(g) = haskey(lead, g) && markerchromosome(lead[g]) in chromosomes
+    placed = filter(hasposition, ggenes)
+    unplaced = filter(!hasposition, ggenes)
+    println("Genes in gene-gene effects: $(length(ggenes)), of which $(length(unplaced)) without a position")
+
+    # Sectors and gene angles
+    extra = isempty(unplaced) ? Pair{String,Float64}[] : ["unplaced" => 0.08]
+    spans = chromosome_sectors(markerchromosome.(markers), markerbp.(markers); extra = extra)
+    angle = Dict(g => sectorangle(spans, markerchromosome(lead[g]), markerbp(lead[g])) for g in placed)
+    for (i, g) in enumerate(unplaced)
+        angle[g] = sectorangle(spans, "unplaced", i / (length(unplaced) + 1))
+    end
+
+    # Radii
+    RG, RING, BANDWIDTH = 0.85, 0.97, 0.10
+    pos(g, r = RG) = r .* Point2f(cos(angle[g]), sin(angle[g]))
+
+    fig = Figure(size = (1200, 1100))
+    ax = Axis(fig[1, 1]; aspect = DataAspect(), title = "Gene-gene effects ($(nrow(gg)))", titlesize = 24)
+    hidedecorations!(ax); hidespines!(ax)
+
+    # Links: quadratic Bézier curves pulled towards the centre, in one NaN-separated line
+    if nrow(gg) > 0
+        pts = Point2f[]
+        cols = Float64[]
+        for (r, t, p) in zip(gg.regulator, gg.target, gg.pip)
+            p1, p2 = pos(r), pos(t)
+            c = 0.15f0 .* (p1 .+ p2)
+            for s in range(0, 1; length = 40)
+                push!(pts, (1 - s)^2 .* p1 .+ 2 * (1 - s) * s .* c .+ s^2 .* p2)
+                push!(cols, p)
+            end
+            push!(pts, Point2f(NaN, NaN)); push!(cols, p)
+        end
+        lo = min(minpip, minimum(gg.pip))
+        l = lines!(ax, pts; color = cols, colormap = :viridis, colorrange = (lo, max(lo + eps(), 1.0)),
+                   linewidth = 1, alpha = 0.6)
+        Colorbar(fig[1, 2], l; label = "posterior inclusion probability", height = Relative(0.5))
+    end
+
+    # Chromosome boxes
+    draw_sectors!(ax, spans; radius = RING, width = BANDWIDTH)
+
+    # Gene dots, sized by out-degree
+    outdeg = countmap(gg.regulator)
+    deg = [get(outdeg, g, 0) for g in ggenes]
+    s = scatter!(ax, [pos(g) for g in ggenes]; color = ifelse.(deg .> 0, :firebrick, :grey50),
+                 markersize = 4 .+ 3 .* sqrt.(deg), strokecolor = :grey20, strokewidth = 0.5)
+    translate!(s, 0, 0, 2)
+
+    # Names of the main regulators, inside the circle
+    for g in first(sort(collect(keys(outdeg)), by = g -> -outdeg[g]), nlabel)
+        a = mod(angle[g], 2π)
+        flip = π / 2 < a < 3π / 2
+        t = text!(ax, pos(g, RG - 0.03); text = "$(g) ($(outdeg[g]))", fontsize = 11, color = :grey10,
+                  rotation = flip ? a + π : a, align = (flip ? :left : :right, :center))
+        translate!(t, 0, 0, 3)
+    end
+
+    for f in outfile
+        save(f, fig; px_per_unit = 2)
+    end
+    return fig
+end
+
+circos_genes(net, markers; minpip = piplimit.gene, prevest = haseqtl ? prevest : nothing,
+             outfile = [joinpath(plotdir, "circos_genes.png"), joinpath(plotdir, "circos_genes.pdf")])
+
+# ==================================================================
+# 3. Overlap with previously estimated cis-eQTL (Pallares datasets only)
+# ==================================================================
+if haseqtl
+
+# ------------------------------------------------------------------
+# Keep only the most significant eQTL within a 100kb window (per gene) Unless present in our GRN
+# ------------------------------------------------------------------
+bprange = 100_000
+netlist = (net.regulator .* net.target)[net.type .== :marker]
+sort!(prevest, :p_wald)                      # most significant first
+kept_bp = Dict{String, Vector{Int}}()        # gene => positions of kept eQTLs
+keep = zeros(Bool, nrow(prevest))
+
+for (i, row) in enumerate(eachrow(prevest))
+    bps = get!(kept_bp, row.gene, Int[])
+    close = any(abs(row.ps - b) <= bprange for b in bps)
+    keep[i] = !close | (row.rs * row.gene in netlist)
+    close || push!(bps, row.ps)
+end
+
+prevest = prevest[keep, :]
+println("Retained ", nrow(prevest), " eQTLs after 100kb deduplication")
+
+# ------------------------------------------------------------------
+# Build ONE graph over a single, shared node list.
+# Genes/markers appearing in both networks are merged into one vertex.
+# ------------------------------------------------------------------
+nodes = unique(vcat(net.regulator, net.target, prevest.rs, prevest.gene))
+id = Dict(name => i for (i, name) in enumerate(nodes))
+
+gnet = SimpleGraph(length(nodes))
+for (r, t, type, pip) in zip(net.regulator, net.target, net.type, net.pip)
+    pip >= piplimit[type] && add_edge!(gnet, id[r], id[t])
+end
+for (r, t) in zip(prevest.rs, prevest.gene)
+    add_edge!(gnet, id[r], id[t])
+end
+
+# ------------------------------------------------------------------
+# Overlap in regions: distance from prior eQTLs to nearest retained marker
+# ------------------------------------------------------------------
+preregs = prevest[:, [:gene, :rs]]
+curregs = DataFrame(gene = net.target[(net.type .== :marker) .& (net.pip .>= piplimit.marker)],
+                    rs = net.regulator[(net.type .== :marker) .& (net.pip .>= piplimit.marker)])
+
+for d in (preregs, curregs)
+    d.chromosome = markerchromosome.(d.rs)
+    d.bp = markerbp.(d.rs)
+end
+
+# Nearest value in a sorted vector (binary search)
+function nearest_bp(sorted_v::Vector{Int}, x::Int)
+    isempty(sorted_v) && return missing
+    i = searchsortedfirst(sorted_v, x)
+    i == 1 && return sorted_v[1]
+    i > length(sorted_v) && return sorted_v[end]
+    return abs(sorted_v[i] - x) < abs(sorted_v[i-1] - x) ? sorted_v[i] : sorted_v[i-1]
+end
+
+# For each (gene, bp) in `to`: the nearest bp in `from` for the same gene, and the distance
+function add_nearest!(to::DataFrame, from::DataFrame)
+    by_gene = Dict{String, Vector{Int}}()
+    for (gene, bp) in zip(from.gene, from.bp)
+        push!(get!(by_gene, gene, Int[]), bp)
+    end
+    sort!.(values(by_gene))
+    to.closest_bp = [haskey(by_gene, gene) ? nearest_bp(by_gene[gene], bp) : missing
+                     for (gene, bp) in zip(to.gene, to.bp)]
+    to.closest_rs = [ismissing(bp) ? missing : chromosome * "_" * string(bp)
+                     for (chromosome, bp) in zip(to.chromosome, to.closest_bp)]
+    to.dist_bp = [ismissing(c) ? missing : abs(c - b) for (c, b) in zip(to.closest_bp, to.bp)]
+    return to
+end
+
+# Histograms of the per-gene minimum distance: all, and those below `bplimit`
+function distance_histograms(d::DataFrame, what::String, suffix::String; bplimit = 100_000)
+    regs = combine(groupby(d, :gene),
+                   :dist_bp => (x -> any(!ismissing, x) ? minimum(skipmissing(x)) : missing) => :min_dist)
+    println("Fraction of genes with no nearby $(what): ", sum(ismissing.(regs.min_dist)) / nrow(regs))
+    subset!(regs, :min_dist => x -> .!ismissing.(x))
+    save(joinpath(plotdir, "eqtl_distance_histogram_all$(suffix).png"),
+         draw(data(regs) * mapping(:min_dist) * histogram(bins = 30)))
+
+    local_regs = subset(regs, :min_dist => x -> x .< bplimit)
+    println("Fraction of local genes with nearest $(what) beyond $(bplimit) bp: ",
+            1 - nrow(local_regs) / nrow(regs))
+    save(joinpath(plotdir, "eqtl_distance_histogram_local$(suffix).png"),
+         draw(data(local_regs) * mapping(:min_dist) * histogram(bins = 30)))
+    return regs
+end
+
+add_nearest!(preregs, curregs)
+regs = distance_histograms(preregs, "retained marker", "")
+
+# Reverse direction: distance from retained markers to nearest prior eQTL
+add_nearest!(curregs, preregs)
+distance_histograms(curregs, "prior eQTL", "_rev")
+println("Retained markers with a prior eQTL within 100kb: ",
+        sum(coalesce.(curregs.dist_bp, typemax(Int)) .<= 100_000), " / ", nrow(curregs))
+
+# ------------------------------------------------------------------
+# Network plots around the genes with the closest prior-eQTL distances
+# ------------------------------------------------------------------
+# Marker colors: in both eQTL sets, prior only, est only, else
+preveqtlset = Set(prevest.rs)
+esteqtlset = Set(net.regulator[net.type .=== :marker])
+COLOR_BOTH    = :firebrick
+COLOR_PRIOR   = :orange
+COLOR_EST     = :darkcyan
+COLOR_OTHER   = :silver
+
+function nodecolor(n; preveqtlset, esteqtlset)
+    in_prior = n in preveqtlset
+    in_est   = n in esteqtlset
+    if in_prior && in_est
+        COLOR_BOTH
+    elseif in_prior
+        COLOR_PRIOR
+    elseif in_est
+        COLOR_EST
+    else
+        COLOR_OTHER
+    end
+end
+
+sort!(regs, :min_dist)
+for i in 1:min(3, nrow(regs))
+    node = regs.gene[i]
+    println(node)
+    v = id[node]
+    sub, vmap = induced_subgraph(gnet, neighborhood(gnet, v, 4))
+    sub_nodes = nodes[vmap]
+    sub_colors = [nodecolor(n; preveqtlset, esteqtlset) for n in sub_nodes]
+
+    # layout: spring layouts look better than circular for irregular neighborhoods
+    lay = Spring(; iterations = 1000000, C = 10.0)
+
+    fig = Figure(size = (1200, 1000))
+    ax = Axis(fig[1, 1]; xautolimitmargin = (0.2, 0.2), yautolimitmargin = (0.2, 0.2))
+
+    graphplot!(ax, sub;
+        layout = lay,
+        node_color = sub_colors,
+        node_size = [n == node ? 40 : 25 for n in sub_nodes],   # highlight the focal gene
+        node_strokecolor = :grey20, node_strokewidth = 1.5,
+        edge_color = (:grey60, 0.5),                            # translucent, thin edges
+        edge_width = 1.5,
+        nlabels = sub_nodes,
+        nlabels_fontsize = 12,
+        nlabels_distance = 10,                                  # push labels outside nodes
+        nlabels_color = :grey10,
+    )
+
+    hidedecorations!(ax); hidespines!(ax)
+    for ext in ("pdf", "png", "eps")
+        save(joinpath(plotdir, "network_$(i)_$(node).$(ext)"), fig; px_per_unit = 2)
+    end
+end
+
+# ------------------------------------------------------------------
+# Positionally shared eQTLs: (marker, gene) pairs where the marker
+# is within 100kb of a prior eQTL for the same gene
+# ------------------------------------------------------------------
+bprange = 100_000
+nearpairs = Set((rs, gene) for (rs, gene, d) in
+                zip(curregs.rs, curregs.gene, coalesce.(curregs.dist_bp, typemax(Int)))
+                if d <= bprange)
+println("Positionally shared (marker, gene) pairs: ", length(nearpairs))
+
+# ------------------------------------------------------------------
+# Side-by-side circos: genes innermost, eQTL markers at their true bp
+# positions in the middle layer, white chromosome boxes (black edge)
+# just outside the markers; straight links colored by their eQTL
+# marker node. Links and nodes are drawn in colour layers
+# (other < prior/est only < shared), so shared ones are always on top.
+# ------------------------------------------------------------------
+function circos_double(curregs, preregs, net; piplimit, nodecolor, outfile, bpwin = 100_000)
+    # draw order: other < prior/est only < shared
+    layer(c) = c == COLOR_BOTH ? 3 : (c == COLOR_PRIOR || c == COLOR_EST) ? 2 : 1
+
+    # ---- edges for each panel ------------------------------------
+    keep = (net.type .=== :marker) .& (net.pip .>= piplimit)
+    grn_links   = [(r, t) for (r, t) in zip(net.regulator[keep], net.target[keep])]
+    prior_links = [(r, g) for (r, g) in zip(preregs.rs, preregs.gene)]
+    link_pairs  = vcat(prior_links, grn_links)
+
+    # ---- marker table (union of both panels) ----------------------
+    all_markers = unique(vcat(preregs.rs, [r for (r, _) in grn_links]))
+    mar_df = filter(:rs => in(Set(all_markers)),
+                    vcat(select(preregs, [:rs, :chromosome, :bp]),
+                         select(curregs, [:rs, :chromosome, :bp])))
+    mar_df = unique(mar_df, :rs)
+
+    # ---- shared links, the same rule in both panels -----------------
+    # (marker, gene) is shared when the other panel links the same gene to a
+    # marker on the same chromosome within `bpwin` bp
+    loc = Dict(rs => (ch, bp) for (rs, ch, bp) in zip(mar_df.rs, mar_df.chromosome, mar_df.bp))
+    function index_links(links)                         # (gene, chromosome) => sorted bp
+        d = Dict{Any,Vector{Int}}()
+        for (r, g) in links
+            haskey(loc, r) || continue
+            ch, bp = loc[r]
+            push!(get!(d, (g, ch), Int[]), bp)
+        end
+        foreach(sort!, values(d))
+        return d
+    end
+    prior_idx = index_links(prior_links)
+    grn_idx   = index_links(grn_links)
+    function near(idx, r, g)                            # a position within bp ± bpwin?
+        haskey(loc, r) || return false
+        ch, bp = loc[r]
+        v = get(idx, (g, ch), nothing)
+        v === nothing && return false
+        i = searchsortedfirst(v, bp - bpwin)
+        return i <= length(v) && v[i] <= bp + bpwin
+    end
+
+    # ---- chromosome scale: arc length ∝ bp span --------------------
+    spans = chromosome_sectors(mar_df.chromosome, mar_df.bp)
+    bp2angle(ch, bp) = sectorangle(spans, ch, bp)
+
+    # ---- radii (outside -> inside) ----------------------------------
+    RG   = 0.33                # gene dots, innermost circle
+    R1   = 0.90                # eQTL marker dots, middle layer
+    RING = 0.97                # chromosome boxes, just outside the markers
+    BANDWIDTH = 0.10           # radial thickness of the boxes
+
+    # ---- marker positions at true genomic coordinates --------------
+    mar_angle = Dict(rs => bp2angle(ch, bp)
+                     for (rs, ch, bp) in zip(mar_df.rs, mar_df.chromosome, mar_df.bp))
+    mar_pos = [R1 .* Point2f(cos(mar_angle[rs]), sin(mar_angle[rs])) for rs in mar_df.rs]
+
+    # ---- gene positions inferred from linked markers ---------------
+    mdf = DataFrame(marker = first.(link_pairs), gene = last.(link_pairs))
+    mdf = leftjoin(mdf, select(mar_df, [:rs, :chromosome, :bp]); on = :marker => :rs)
+    dropmissing!(mdf)
+
+    genedf = combine(groupby(mdf, [:gene, :chromosome]), :bp => median => :gpos)
+    genedf = combine(groupby(genedf, :gene)) do sdf
+        sdf[argmin(sdf.gpos), :]
+    end
+
+    gene_angle = Dict(g => bp2angle(ch, b)
+                      for (g, ch, b) in zip(genedf.gene, genedf.chromosome, genedf.gpos))
+    gene_nodes = collect(keys(gene_angle))
+    gene_pos = [RG .* Point2f(cos(gene_angle[g]), sin(gene_angle[g])) for g in gene_nodes]
+
+    # nodes in colour layers, each layer one scatter raised above the previous
+    function layered_scatter!(ax, pos, cols; kw...)
+        lv = layer.(cols)
+        for l in 1:3
+            idx = findall(==(l), lv)
+            isempty(idx) && continue
+            p = scatter!(ax, pos[idx]; color = cols[idx], kw...)
+            translate!(p, 0, 0, l)                    # nodes: z = 1, 2, 3
+        end
+    end
+
+    # ---- figure with two panels ------------------------------------
+    fig = Figure(size = (2000, 1100))
+    axes = [Axis(fig[1, j]; aspect = DataAspect()) for j in 1:2]
+    for ax in axes
+        hidedecorations!(ax); hidespines!(ax)
+    end
+
+    # title, links, shared test (against the other panel), panel colour
+    panels = [("Pallares et al. (2025)", prior_links, (r, g) -> near(grn_idx, r, g),   COLOR_PRIOR),
+              ("GRN.jl",                 grn_links,   (r, g) -> near(prior_idx, r, g), COLOR_EST)]
+    alpha_link, linklw = 1.0, 1.5
+
+    for j in 1:2
+        ax = axes[j]
+        title, links, shared, panelcol = panels[j]
+
+        # 1) straight links (marker layer -> gene circle), in colour layers so
+        #    shared (red) lines are always on top of the others
+        segs    = [Point2f[] for _ in 1:3]
+        segcols = [Any[] for _ in 1:3]
+        for (r, g) in links
+            (haskey(mar_angle, r) && haskey(gene_angle, g)) || continue
+            col = if shared(r, g)
+                COLOR_BOTH
+            else
+                c = nodecolor(r)
+                c == COLOR_BOTH ? panelcol : c        # red only for shared pairs
+            end
+            l = layer(col)
+            a = l == 3 ? min(alpha_link + 0.25, 1.0) : alpha_link
+            p1 = R1 .* Point2f(cos(mar_angle[r]), sin(mar_angle[r]))
+            p2 = RG .* Point2f(cos(gene_angle[g]), sin(gene_angle[g]))
+            push!(segs[l], p1, p2)
+            push!(segcols[l], (col, a), (col, a))     # one colour per end point
+        end
+        for l in 1:3
+            isempty(segs[l]) && continue
+            p = linesegments!(ax, segs[l]; color = segcols[l], linewidth = linklw)
+            translate!(p, 0, 0, 0.1l)                 # lines: z = 0.1-0.3, below all nodes
+        end
+
+        # 2) chromosome boxes
+        draw_sectors!(ax, spans; radius = RING, width = BANDWIDTH)
+
+        # 3) gene nodes (innermost) and markers (middle layer), no labels
+        gene_colors = [nodecolor(n) for n in gene_nodes]
+        layered_scatter!(ax, gene_pos, gene_colors; markersize = 2,
+                         strokecolor = :grey20, strokewidth = 0.5)
+        mar_colors = [nodecolor(n) for n in mar_df.rs]
+        layered_scatter!(ax, mar_pos, mar_colors; markersize = 2,
+                         strokecolor = :grey20, strokewidth = 0.5)
+
+        ax.title = title
+        ax.titlesize = 28
+    end
+
+    save(outfile, fig; px_per_unit = 2)
+    return fig
+end
+
+circos_double(curregs, preregs, net;
+    piplimit = piplimit.marker,
+    nodecolor = n -> nodecolor(n; preveqtlset = preveqtlset, esteqtlset = esteqtlset),
+    bpwin = 100_000,
+    outfile = joinpath(plotdir, "circos_double.pdf"))
+
+end # haseqtl
