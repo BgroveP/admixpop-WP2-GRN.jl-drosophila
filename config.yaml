@@ -37,4 +37,4 @@ urls:
 
 # GRN settings
 grn:
-  iterations: "1000:10:10000"
+  iterations: "1000:10:70000"

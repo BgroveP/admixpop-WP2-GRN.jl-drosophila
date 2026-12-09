@@ -1,9 +1,9 @@
-
 # Convergence diagnostics of a GRN.jl run (based on preliminary_results.jl)
 # Plots, for the residual variances (Rvar) and the inclusion probabilities of
 # gene-gene (Gpi) and marker-gene (Qpi) effects, one value per gene:
 #   ess_histograms.png              ESS per gene (vertical line: number of stored iterations)
 #   ess_scatter.png                 ESS of Gpi and Qpi against the ESS of Rvar
+#   pi_histograms.png               posterior mean of Gpi and Qpi per gene
 #   {par}trace.png                  traces of all genes
 #   {par}trace_worst.png            traces of the 10 genes with the lowest ESS
 #   {par}trace_normalized.png       traces divided by the posterior mean
@@ -44,6 +44,16 @@ maxess = stack(DataFrame(Rvar = niter, Gpi = niter, Qpi = niter), [:Rvar, :Gpi, 
 plt = data(esslong) * mapping(:ess, row = :parameter, color = :parameter) * histogram(bins = range(0, niter, length = 50), normalization = :pdf) +
       data(maxess) * mapping(:ess, row = :parameter) * visual(VLines)
 save(joinpath(plotdir, "ess_histograms.png"), draw(plt))
+
+# Densities of the posterior mean inclusion probabilities, in one panel
+for (par, m) in pairs((Gpi = means.Gpi, Qpi = means.Qpi))
+    println("$(par): min $(round(minimum(m), digits = 4)), median $(round(median(m), digits = 4)), max $(round(maximum(m), digits = 4))")
+end
+pidf = DataFrame("Gene-gene" => means.Gpi, "Marker-gene" => means.Qpi)
+pilong = stack(pidf, ["Gene-gene", "Marker-gene"], variable_name = :effect, value_name = :pi)
+plt = data(pilong) * mapping(:pi => "posterior mean of π", color = :effect => "") *
+      AlgebraOfGraphics.density()
+save(joinpath(plotdir, "pi_densities.png"), draw(plt; axis = (ylabel = "density",)))
 
 # ESS of Gpi and Qpi against the ESS of Rvar, with the mean in bins of 10
 esslong2 = stack(essdf, [:Gpi, :Qpi], variable_name = :parameter, value_name = :ess)
