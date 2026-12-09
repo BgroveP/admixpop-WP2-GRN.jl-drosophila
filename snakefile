@@ -11,9 +11,7 @@ DATASETS2 = ["dgrp"] + PALLARES2
 STANDARDIZEDFILES = ["geneexpression.tsv", "genes.tsv", "genes_subset.tsv", "samples.tsv", "covariates.tsv",
                      "genotypes.bed", "genotypes.bim", "genotypes.fam"]
 FINALFILES = ["geneexpressions.csv", "genotypes.csv", "fixeddesignmatrix.csv", "genes.csv", "loci.csv", "samples.csv"]
-RESULTPLOTS = ["ess_histograms", "ess_scatter", "pi_densities", "circos_genes"] + \
-              [f"{par}trace{kind}" for par in ["Rvar", "Gpi", "Qpi"]
-                                   for kind in ["", "_worst", "_normalized", "_normalized_worst"]]
+RESULTPLOTS = ["ess_histograms", "ess_scatter", "pi_densities", "circos_genes", "circos_grn"]
 
 wildcard_constraints:
     dataset = "|".join(DATASETS),

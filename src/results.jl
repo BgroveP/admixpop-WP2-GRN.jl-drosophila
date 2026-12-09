@@ -4,13 +4,10 @@
 #      ess_histograms.png              ESS per gene (vertical line: number of stored iterations)
 #      ess_scatter.png                 ESS of Gpi and Qpi against the ESS of Rvar
 #      pi_densities.png                posterior mean of Gpi and Qpi per gene
-#      {par}trace.png                  traces of all genes
-#      {par}trace_worst.png            traces of the 10 genes with the lowest ESS
-#      {par}trace_normalized.png       traces divided by the posterior mean
-#      {par}trace_normalized_worst.png
-# 2. The network (results/{dataset}/grn.tsv: regulator, target, type, pip) and a
-#    Circos plot of the gene-gene effects:
-#      circos_genes.png/.pdf
+#      (trace plots, commented out: {par}trace{,_worst,_normalized,_normalized_worst}.png)
+# 2. The network (results/{dataset}/grn.tsv: regulator, target, type, pip) and Circos plots:
+#      circos_genes.png/.pdf           gene-gene effects
+#      circos_grn.png/.pdf             gene-gene and marker-gene effects on one ring
 # 3. Only when previously estimated cis-eQTL exist (data/initial/{dataset}/cis_eqtl.tsv,
 #    the Pallares datasets): overlap of the marker-gene effects with those eQTL
 #      eqtl_distance_histogram_{all,local}{,_rev}.png
@@ -101,12 +98,13 @@ function traceplots(traces::Matrix{Float64}, e::Vector{Float64}, name::String)
     save(joinpath(plotdir, "$(name)_worst.png"), draw(plt))
 end
 
-for par in (:Rvar, :Gpi, :Qpi)
-    traces = read_output(paths[par])
-    length(iterations) >= size(traces, 1) || error("$(paths[par]) has $(size(traces, 1)) iterations, but the chain $(iterationstring) stores $(length(iterations))")
-    traceplots(traces, esss[par], "$(par)trace")
-    traceplots(traces ./ permutedims(means[par]), esss[par], "$(par)trace_normalized")
-end
+# Trace plots, switched off
+# for par in (:Rvar, :Gpi, :Qpi)
+#     traces = read_output(paths[par])
+#     length(iterations) >= size(traces, 1) || error("$(paths[par]) has $(size(traces, 1)) iterations, but the chain $(iterationstring) stores $(length(iterations))")
+#     traceplots(traces, esss[par], "$(par)trace")
+#     traceplots(traces ./ permutedims(means[par]), esss[par], "$(par)trace_normalized")
+# end
 
 # ==================================================================
 # 2. The network and the gene-gene Circos plot
@@ -173,20 +171,11 @@ function draw_sectors!(ax, spans; radius, width, fontsize = 14)
     end
 end
 
-# Circos plot of the gene-gene effects with pip >= `minpip`.
-# Genes are placed at their genomic position, approximated by their lead eQTL: the
-# previously estimated cis-eQTL with the lowest p-value when available, otherwise the
-# marker with the highest pip in the GRN. Genes without either are spread over an
-# "unplaced" sector. Links are curves through the centre, coloured by pip (the most
-# probable on top); gene dots are sized by the number of genes they regulate, and the
-# `nlabel` genes regulating the most genes are named.
-function circos_genes(net, markers; minpip, outfile, prevest = nothing, nlabel = 10)
-    gg = net[(net.type .=== :gene) .& (net.pip .>= minpip) .& (net.regulator .!= net.target), :]
-    sort!(gg, :pip)
-    println("Gene-gene effects with pip >= $(round(minpip, digits = 6)): $(nrow(gg))")
-    ggenes = unique(vcat(gg.regulator, gg.target))
-
-    # Lead marker of each gene
+# Chromosome sectors and the angles of `plotgenes` on them. Genes are placed at their
+# genomic position, approximated by their lead eQTL: the previously estimated cis-eQTL
+# with the lowest p-value when available, otherwise the marker with the highest pip in
+# the GRN. Genes without either are spread over an "unplaced" sector.
+function gene_angles(plotgenes, net, markers; prevest = nothing)
     lead = Dict{String,String}()
     mg = sort(net[net.type .=== :marker, :], :pip, rev = true)
     for (r, t) in zip(mg.regulator, mg.target)
@@ -199,17 +188,40 @@ function circos_genes(net, markers; minpip, outfile, prevest = nothing, nlabel =
     end
     chromosomes = Set(markerchromosome.(markers))
     hasposition(g) = haskey(lead, g) && markerchromosome(lead[g]) in chromosomes
-    placed = filter(hasposition, ggenes)
-    unplaced = filter(!hasposition, ggenes)
-    println("Genes in gene-gene effects: $(length(ggenes)), of which $(length(unplaced)) without a position")
+    placed = filter(hasposition, plotgenes)
+    unplaced = filter(!hasposition, plotgenes)
+    println("Genes plotted: $(length(plotgenes)), of which $(length(unplaced)) without a position")
 
-    # Sectors and gene angles
     extra = isempty(unplaced) ? Pair{String,Float64}[] : ["unplaced" => 0.08]
     spans = chromosome_sectors(markerchromosome.(markers), markerbp.(markers); extra = extra)
-    angle = Dict(g => sectorangle(spans, markerchromosome(lead[g]), markerbp(lead[g])) for g in placed)
+    angle = Dict{String,Float64}(g => sectorangle(spans, markerchromosome(lead[g]), markerbp(lead[g])) for g in placed)
     for (i, g) in enumerate(unplaced)
         angle[g] = sectorangle(spans, "unplaced", i / (length(unplaced) + 1))
     end
+    return angle, spans
+end
+
+# Points of a quadratic Bézier curve from p1 to p2, pulled towards the centre,
+# followed by a NaN point, so that many curves can be drawn as one line
+function bezierlink!(pts, p1, p2; n = 40, pull = 0.15f0)
+    c = pull .* (p1 .+ p2)
+    for s in range(0, 1; length = n)
+        push!(pts, (1 - s)^2 .* p1 .+ 2 * (1 - s) * s .* c .+ s^2 .* p2)
+    end
+    push!(pts, Point2f(NaN, NaN))
+    return pts
+end
+
+# Circos plot of the gene-gene effects with pip >= `minpip`, genes placed by
+# gene_angles. Links are curves through the centre, coloured by pip (the most
+# probable on top); gene dots are sized by the number of genes they regulate, and the
+# `nlabel` genes regulating the most genes are named.
+function circos_genes(net, markers; minpip, outfile, prevest = nothing, nlabel = 10)
+    gg = net[(net.type .=== :gene) .& (net.pip .>= minpip) .& (net.regulator .!= net.target), :]
+    sort!(gg, :pip)
+    println("Gene-gene effects with pip >= $(round(minpip, digits = 6)): $(nrow(gg))")
+    ggenes = unique(vcat(gg.regulator, gg.target))
+    angle, spans = gene_angles(ggenes, net, markers; prevest = prevest)
 
     # Radii
     RG, RING, BANDWIDTH = 0.85, 0.97, 0.10
@@ -224,13 +236,9 @@ function circos_genes(net, markers; minpip, outfile, prevest = nothing, nlabel =
         pts = Point2f[]
         cols = Float64[]
         for (r, t, p) in zip(gg.regulator, gg.target, gg.pip)
-            p1, p2 = pos(r), pos(t)
-            c = 0.15f0 .* (p1 .+ p2)
-            for s in range(0, 1; length = 40)
-                push!(pts, (1 - s)^2 .* p1 .+ 2 * (1 - s) * s .* c .+ s^2 .* p2)
-                push!(cols, p)
-            end
-            push!(pts, Point2f(NaN, NaN)); push!(cols, p)
+            n0 = length(pts)
+            bezierlink!(pts, pos(r), pos(t))
+            append!(cols, fill(p, length(pts) - n0))
         end
         lo = min(minpip, minimum(gg.pip))
         l = lines!(ax, pts; color = cols, colormap = :viridis, colorrange = (lo, max(lo + eps(), 1.0)),
@@ -265,6 +273,67 @@ end
 
 circos_genes(net, markers; minpip = piplimit.gene, prevest = haseqtl ? prevest : nothing,
              outfile = [joinpath(plotdir, "circos_genes.png"), joinpath(plotdir, "circos_genes.pdf")])
+
+# Circos plot of the GRN.jl network only: gene-gene effects (pip >= minpip.gene) and
+# marker-gene effects (pip >= minpip.marker), with genes and markers on one ring just
+# inside the chromosome boxes. Markers are at their own position, genes placed by
+# gene_angles. Links are curves through the centre, coloured by the type of the
+# regulator; marker links and marker dots are drawn after (on top of) the genes.
+function circos_grn(net, markers; minpip, outfile, prevest = nothing,
+                    genecolor = :steelblue, markercolor = :darkorange)
+    gg = net[(net.type .=== :gene) .& (net.pip .>= minpip.gene) .& (net.regulator .!= net.target), :]
+    mg = net[(net.type .=== :marker) .& (net.pip .>= minpip.marker), :]
+    println("GRN.jl network: $(nrow(gg)) gene-gene and $(nrow(mg)) marker-gene effects")
+    plotgenes = unique(vcat(gg.regulator, gg.target, mg.target))
+    plotmarkers = unique(mg.regulator)
+    angle, spans = gene_angles(plotgenes, net, markers; prevest = prevest)
+    for m in plotmarkers
+        angle[m] = sectorangle(spans, markerchromosome(m), markerbp(m))
+    end
+
+    # Radii
+    R, RING, BANDWIDTH = 0.88, 0.97, 0.10
+    pos(n) = R .* Point2f(cos(angle[n]), sin(angle[n]))
+
+    fig = Figure(size = (1200, 1100))
+    ax = Axis(fig[1, 1]; aspect = DataAspect(), titlesize = 24,
+              title = "GRN.jl: $(nrow(gg)) gene-gene and $(nrow(mg)) marker-gene effects")
+    hidedecorations!(ax); hidespines!(ax)
+
+    # Links: genes first, markers on top
+    for (d, col, z) in ((gg, genecolor, 0.1), (mg, markercolor, 0.2))
+        nrow(d) == 0 && continue
+        pts = Point2f[]
+        for (r, t) in zip(d.regulator, d.target)
+            bezierlink!(pts, pos(r), pos(t))
+        end
+        l = lines!(ax, pts; color = (col, 0.5), linewidth = 1)
+        translate!(l, 0, 0, z)
+    end
+
+    # Chromosome boxes
+    draw_sectors!(ax, spans; radius = RING, width = BANDWIDTH)
+
+    # Dots: genes first, markers on top
+    for (nodes, col, z) in ((plotgenes, genecolor, 1), (plotmarkers, markercolor, 2))
+        isempty(nodes) && continue
+        s = scatter!(ax, [pos(n) for n in nodes]; color = col, markersize = 5,
+                     strokecolor = :grey20, strokewidth = 0.5)
+        translate!(s, 0, 0, z)
+    end
+
+    Legend(fig[1, 2],
+           [LineElement(color = genecolor, linewidth = 3), LineElement(color = markercolor, linewidth = 3)],
+           ["Gene-gene ($(nrow(gg)))", "Marker-gene ($(nrow(mg)))"], "Effect"; framevisible = false)
+
+    for f in outfile
+        save(f, fig; px_per_unit = 2)
+    end
+    return fig
+end
+
+circos_grn(net, markers; minpip = piplimit, prevest = haseqtl ? prevest : nothing,
+           outfile = [joinpath(plotdir, "circos_grn.png"), joinpath(plotdir, "circos_grn.pdf")])
 
 # ==================================================================
 # 3. Overlap with previously estimated cis-eQTL (Pallares datasets only)
