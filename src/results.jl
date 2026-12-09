@@ -16,6 +16,7 @@
 #      eqtl_distance_histogram_{all,local}{,_rev}.png
 #      network_{i}_{gene}.{pdf,png,eps}
 #      circos_double.pdf
+#    and the number of shared eQTL in results/{dataset}/shared_eqtl.tsv
 # Usage: julia results.jl <dataset> <iterations: start:step:stop>
 using AlgebraOfGraphics
 using CairoMakie
@@ -323,15 +324,16 @@ function nearest_bp(sorted_v::Vector{Int}, x::Int)
     return abs(sorted_v[i] - x) < abs(sorted_v[i-1] - x) ? sorted_v[i] : sorted_v[i-1]
 end
 
-# For each (gene, bp) in `to`: the nearest bp in `from` for the same gene, and the distance
+# For each (gene, chromosome, bp) in `to`: the nearest bp in `from` for the same gene on
+# the same chromosome, and the distance
 function add_nearest!(to::DataFrame, from::DataFrame)
-    by_gene = Dict{String, Vector{Int}}()
-    for (gene, bp) in zip(from.gene, from.bp)
-        push!(get!(by_gene, gene, Int[]), bp)
+    by_gene = Dict{Tuple{String,String}, Vector{Int}}()
+    for (gene, ch, bp) in zip(from.gene, from.chromosome, from.bp)
+        push!(get!(by_gene, (gene, ch), Int[]), bp)
     end
     sort!.(values(by_gene))
-    to.closest_bp = [haskey(by_gene, gene) ? nearest_bp(by_gene[gene], bp) : missing
-                     for (gene, bp) in zip(to.gene, to.bp)]
+    to.closest_bp = [haskey(by_gene, (gene, ch)) ? nearest_bp(by_gene[(gene, ch)], bp) : missing
+                     for (gene, ch, bp) in zip(to.gene, to.chromosome, to.bp)]
     to.closest_rs = [ismissing(bp) ? missing : chromosome * "_" * string(bp)
                      for (chromosome, bp) in zip(to.chromosome, to.closest_bp)]
     to.dist_bp = [ismissing(c) ? missing : abs(c - b) for (c, b) in zip(to.closest_bp, to.bp)]
@@ -361,8 +363,6 @@ regs = distance_histograms(preregs, "retained marker", "")
 # Reverse direction: distance from retained markers to nearest prior eQTL
 add_nearest!(curregs, preregs)
 distance_histograms(curregs, "prior eQTL", "_rev")
-println("Retained markers with a prior eQTL within 100kb: ",
-        sum(coalesce.(curregs.dist_bp, typemax(Int)) .<= 100_000), " / ", nrow(curregs))
 
 # ------------------------------------------------------------------
 # Network plots around the genes with the closest prior-eQTL distances
@@ -424,14 +424,35 @@ for i in 1:min(3, nrow(regs))
 end
 
 # ------------------------------------------------------------------
-# Positionally shared eQTLs: (marker, gene) pairs where the marker
-# is within 100kb of a prior eQTL for the same gene
+# Shared eQTLs: a (marker, gene) pair is shared when the other set has an eQTL
+# for the same gene on the same chromosome within `bprange` bp (the rule of
+# circos_double). Counted in both directions, and per gene.
+# Written to results/{dataset}/shared_eqtl.tsv
 # ------------------------------------------------------------------
 bprange = 100_000
-nearpairs = Set((rs, gene) for (rs, gene, d) in
-                zip(curregs.rs, curregs.gene, coalesce.(curregs.dist_bp, typemax(Int)))
-                if d <= bprange)
-println("Positionally shared (marker, gene) pairs: ", length(nearpairs))
+isshared(d) = coalesce.(d.dist_bp, typemax(Int)) .<= bprange
+shared_cur, shared_pre = isshared(curregs), isshared(preregs)
+identical = length(intersect(Set(zip(curregs.rs, curregs.gene)), Set(zip(preregs.rs, preregs.gene))))
+genes_cur, genes_pre = Set(curregs.gene), Set(preregs.gene)
+sharedsummary = DataFrame(
+    measure = ["GRN.jl eQTL (marker-gene pairs)",
+               "GRN.jl eQTL shared with a prior eQTL",
+               "Prior eQTL (marker-gene pairs)",
+               "Prior eQTL shared with a GRN.jl eQTL",
+               "Identical marker-gene pairs",
+               "Genes with a GRN.jl eQTL",
+               "Genes with a prior eQTL",
+               "Genes with an eQTL in both",
+               "Genes with a shared eQTL"],
+    n = [nrow(curregs), sum(shared_cur), nrow(preregs), sum(shared_pre), identical,
+         length(genes_cur), length(genes_pre), length(intersect(genes_cur, genes_pre)),
+         length(unique(curregs.gene[shared_cur]))])
+sharedsummary.window_bp .= bprange
+println("Shared eQTL (same gene and chromosome, within $(bprange) bp):")
+for row in eachrow(sharedsummary)
+    println("  ", rpad(row.measure * ":", 40), row.n)
+end
+CSV.write("results/$(dataset)/shared_eqtl.tsv", sharedsummary, delim = '\t')
 
 # ------------------------------------------------------------------
 # Side-by-side circos: genes innermost, eQTL markers at their true bp
