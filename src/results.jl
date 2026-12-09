@@ -30,6 +30,8 @@ using StatsBase
 using Makie: Point2f
 
 # Input
+length(ARGS) == 2 && occursin(r"^\d+:\d+:\d+$", ARGS[2]) ||
+    error("Usage: julia results.jl <dataset> <iterations: start:step:stop>, e.g. results.jl pallares_body 1000:10:70000 (got: $(join(ARGS, ' ')))")
 dataset, iterationstring = ARGS
 start, step, stop = parse.(Int, split(iterationstring, ":"))
 iterations = start:step:stop   # the stored iterations of the chain
