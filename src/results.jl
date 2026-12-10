@@ -181,12 +181,13 @@ if isfile(posfile)
 end
 println("FlyBase positions for $(length(genepositions)) of $(ngenes) genes")
 
-# The Circos plots show the autosomes only: genes with a FlyBase position on another
-# chromosome (X, Y, mitochondrion) are left out, with their effects; genes without a
-# FlyBase position are kept (placed by their lead eQTL or as unplaced)
+# The Circos plots show only genes with a FlyBase position on an autosome: genes on
+# another chromosome (X, Y, mitochondrion) or without a FlyBase position are left out,
+# with their effects
 AUTOSOMES = Set(["2L", "2R", "3L", "3R", "4"])
-autosomal(g) = !haskey(genepositions, g) || genepositions[g][1] in AUTOSOMES
-println("Genes left out of the Circos plots (not on an autosome): ", count(!autosomal, genes))
+autosomal(g) = haskey(genepositions, g) && genepositions[g][1] in AUTOSOMES
+println("Genes left out of the Circos plots (no FlyBase position on an autosome): ",
+        count(!autosomal, genes), " of ", length(genes))
 
 # Check of the genome build: prior cis-eQTL should lie close to their gene. Median
 # distances of several Mb (on 2R and 3R, ~4 Mb between genome releases 5 and 6) mean
@@ -202,7 +203,7 @@ if haseqtl && !isempty(genepositions)
 end
 
 # Chromosome sectors around the circle, arc length proportional to the bp span of
-# the markers; `extra` adds sectors of a fixed fraction (e.g. unplaced genes)
+# the positions; `extra` adds sectors of a fixed fraction
 function chromosome_sectors(chromosomes, bps; extra = Pair{String,Float64}[], gapfrac = 0.02)
     spans = combine(groupby(DataFrame(chromosome = chromosomes, bp = bps), :chromosome),
                     :bp => minimum => :minbp, :bp => maximum => :maxbp)
@@ -241,44 +242,17 @@ function draw_sectors!(ax, spans; radius, width, fontsize)
     end
 end
 
-# Chromosome sectors and the angles of `plotgenes` on them. The sectors span the
-# markers, the FlyBase gene positions and `extrapos` (chromosomes, bps). Genes are
-# placed at their FlyBase position (`genepos`, the midpoint of the gene); genes without
-# one at their lead eQTL: the previously estimated cis-eQTL with the lowest p-value when
-# available, otherwise the marker with the highest pip in the GRN. Genes without either
-# are spread over an "unplaced" sector.
-function gene_angles(plotgenes, net, markers; prevest = nothing, genepos = genepositions,
-                     extrapos = (String[], Int[]))
-    lead = Dict{String,String}()
-    mg = sort(net[net.type .=== :marker, :], :pip, rev = true)
-    for (r, t) in zip(mg.regulator, mg.target)
-        haskey(lead, t) || (lead[t] = r)
-    end
-    if prevest !== nothing
-        for row in eachrow(sort(prevest, :p_wald, rev = true))   # the lowest p-value wins
-            lead[row.gene] = row.rs
-        end
-    end
+# Chromosome sectors (autosomes) and the angles of `plotgenes` on them, at their
+# FlyBase position (`genepos`, the midpoint of the gene; plotgenes must be autosomal).
+# The sectors span the markers, the FlyBase gene positions and `extrapos` (chromosomes, bps).
+function gene_angles(plotgenes, markers; genepos = genepositions, extrapos = (String[], Int[]))
     gpvals = filter(p -> p[1] in AUTOSOMES, collect(values(genepos)))
     keepextra = in(AUTOSOMES).(extrapos[1])
     sectorchr = vcat(markerchromosome.(markers), first.(gpvals), extrapos[1][keepextra])
     sectorbp = vcat(markerbp.(markers), last.(gpvals), extrapos[2][keepextra])
-    chromosomes = Set(sectorchr)
-    position(g) = haskey(genepos, g) ? genepos[g] :
-                  haskey(lead, g) && markerchromosome(lead[g]) in chromosomes ?
-                  (markerchromosome(lead[g]), markerbp(lead[g])) : nothing
-    pos = Dict(g => position(g) for g in plotgenes)
-    unplaced = filter(g -> pos[g] === nothing, plotgenes)
-    nflybase = count(g -> haskey(genepos, g), plotgenes)
-    println("Genes plotted: $(length(plotgenes)); placed by FlyBase $(nflybase), by their lead eQTL ",
-            "$(length(plotgenes) - nflybase - length(unplaced)), unplaced $(length(unplaced))")
-
-    extra = isempty(unplaced) ? Pair{String,Float64}[] : ["unplaced" => 0.08]
-    spans = chromosome_sectors(sectorchr, sectorbp; extra = extra)
-    angle = Dict{String,Float64}(g => sectorangle(spans, p...) for (g, p) in pos if p !== nothing)
-    for (i, g) in enumerate(unplaced)
-        angle[g] = sectorangle(spans, "unplaced", i / (length(unplaced) + 1))
-    end
+    println("Genes plotted: $(length(plotgenes))")
+    spans = chromosome_sectors(sectorchr, sectorbp)
+    angle = Dict{String,Float64}(g => sectorangle(spans, genepos[g]...) for g in plotgenes)
     return angle, spans
 end
 
@@ -305,13 +279,13 @@ end
 # gene_angles. Links are curves through the centre, coloured by pip (the most
 # probable on top); gene dots are sized by the number of genes they regulate, and the
 # `nlabel` genes regulating the most genes are named.
-function circos_genes(net, markers; minpip, outfile, prevest = nothing, nlabel = 10)
+function circos_genes(net, markers; minpip, outfile, nlabel = 10)
     gg = net[(net.type .=== :gene) .& (net.pip .>= minpip) .& (net.regulator .!= net.target) .&
              autosomal.(net.regulator) .& autosomal.(net.target), :]
     sort!(gg, :pip)
     println("Gene-gene effects with pip >= $(round(minpip, digits = 6)): $(nrow(gg))")
     ggenes = unique(vcat(gg.regulator, gg.target))
-    angle, spans = gene_angles(ggenes, net, markers; prevest = prevest)
+    angle, spans = gene_angles(ggenes, markers)
 
     # Radii
     RG, RING, BANDWIDTH = 0.85, 0.97, 0.10
@@ -359,7 +333,7 @@ function circos_genes(net, markers; minpip, outfile, prevest = nothing, nlabel =
     return fig
 end
 
-circos_genes(net, markers; minpip = piplimit.gene, prevest = haseqtl ? prevest : nothing,
+circos_genes(net, markers; minpip = piplimit.gene,
              outfile = "circos_genes")
 
 # Circos plot of the GRN.jl network only: gene-gene effects (pip >= minpip.gene) and
@@ -367,7 +341,7 @@ circos_genes(net, markers; minpip = piplimit.gene, prevest = haseqtl ? prevest :
 # inside the chromosome boxes. Markers are at their own position, genes placed by
 # gene_angles. Links are curves through the centre, coloured by the type of the
 # regulator; marker links and marker dots are drawn after (on top of) the genes.
-function circos_grn(net, markers; minpip, outfile, prevest = nothing,
+function circos_grn(net, markers; minpip, outfile,
                     genecolor = COL.gene, markercolor = COL.marker)
     gg = net[(net.type .=== :gene) .& (net.pip .>= minpip.gene) .& (net.regulator .!= net.target) .&
              autosomal.(net.regulator) .& autosomal.(net.target), :]
@@ -375,7 +349,7 @@ function circos_grn(net, markers; minpip, outfile, prevest = nothing,
     println("GRN.jl network: $(nrow(gg)) gene-gene and $(nrow(mg)) marker-gene effects")
     plotgenes = unique(vcat(gg.regulator, gg.target, mg.target))
     plotmarkers = unique(mg.regulator)
-    angle, spans = gene_angles(plotgenes, net, markers; prevest = prevest)
+    angle, spans = gene_angles(plotgenes, markers)
     for m in plotmarkers
         angle[m] = sectorangle(spans, markerchromosome(m), markerbp(m))
     end
@@ -418,7 +392,7 @@ function circos_grn(net, markers; minpip, outfile, prevest = nothing,
     return fig
 end
 
-circos_grn(net, markers; minpip = piplimit, prevest = haseqtl ? prevest : nothing,
+circos_grn(net, markers; minpip = piplimit,
            outfile = "circos_grn")
 
 # ==================================================================
@@ -677,7 +651,7 @@ function circos_double(curregs, preregs, net; piplimit, nodecolor, outfile, bpwi
     end
 
     # ---- chromosome sectors and gene positions (as in the other Circos plots) ----
-    gene_angle, spans = gene_angles(unique(last.(link_pairs)), net, markers; prevest = prevest,
+    gene_angle, spans = gene_angles(unique(last.(link_pairs)), markers;
                                     extrapos = (mar_df.chromosome, mar_df.bp))
     bp2angle(ch, bp) = sectorangle(spans, ch, bp)
 
