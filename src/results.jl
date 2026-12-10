@@ -9,7 +9,8 @@
 #    genes at their FlyBase position (data/annotation/{dataset}/gene_positions.tsv):
 #      circos_genes.png/.pdf           gene-gene effects
 #      circos_grn.png/.pdf             gene-gene and marker-gene effects on one ring
-#    and prints the number of cis- and trans-eQTL (cis: within 100 kb of the gene)
+#    and the number of cis- and trans-eQTL (cis: within 100 kb of the gene) in
+#    results/{dataset}/cis_trans_eqtl.tsv
 # 3. Only when previously estimated cis-eQTL exist (data/initial/{dataset}/cis_eqtl.tsv,
 #    the Pallares datasets): overlap of the marker-gene effects with those eQTL
 #      eqtl_distance_histogram_{all,local}{,_rev}.png
@@ -223,13 +224,19 @@ end
 EQTLCLASSES = (:cis, :trans_same, :trans_cross, :unplaced)
 println("GRN.jl eQTL (cis: within $(cisrange) bp of the gene body; trans: same or other chromosome arm)")
 println("  ", rpad("", 20), join(lpad.(string.(EQTLCLASSES), 12)), "   (number of genes with one)")
+# Also written to results/{dataset}/cis_trans_eqtl.tsv: minpip, class, n_eqtl, n_genes, cisrange_bp
+cistrans = DataFrame(minpip = Float64[], class = String[], n_eqtl = Int[], n_genes = Int[], cisrange_bp = Int[])
 for (label, minpip) in (("pip >= 0.8", 0.8), ("pip >= $(round(piplimit.marker, digits = 6))", piplimit.marker))
     mg = filter(r -> r.type == :marker && r.pip >= minpip, net)
     cls = eqtlclass.(mg.regulator, mg.target)
     println("  ", rpad(label * ":", 20),
             join([lpad(count(==(k), cls), 12) for k in EQTLCLASSES]), "   (",
             join([length(unique(mg.target[cls .== k])) for k in EQTLCLASSES], ", "), ")")
+    for k in EQTLCLASSES
+        push!(cistrans, (minpip, string(k), count(==(k), cls), length(unique(mg.target[cls .== k])), cisrange))
+    end
 end
+CSV.write("results/$(dataset)/cis_trans_eqtl.tsv", cistrans, delim = '\t')
 
 # Chromosome sectors around the circle, arc length proportional to the bp span of
 # the positions; `extra` adds sectors of a fixed fraction

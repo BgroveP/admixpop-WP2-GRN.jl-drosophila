@@ -28,7 +28,8 @@ rule results:
         "data/annotation/{dataset}/gene_positions.tsv",
         jlscript = "src/results.jl"
     output:
-        expand("results/{{dataset}}/plots/{plot}.png", plot = RESULTPLOTS)
+        expand("results/{{dataset}}/plots/{plot}.png", plot = RESULTPLOTS),
+        "results/{dataset}/cis_trans_eqtl.tsv"
     params:
         iterations = config["grn"]["iterations"]
     resources:
