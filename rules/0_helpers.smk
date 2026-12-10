@@ -5,6 +5,12 @@ import re
 def pallares_files(dataset):
     return list(config["urls"][dataset])
 
+# Marker chromosomes of a dataset, comma-separated: with the X chromosome when all
+# flies of the dataset are female (config: female_only)
+def marker_chromosomes(dataset):
+    key = "chromosomes_female" if dataset in config["female_only"] else "chromosomes"
+    return config["filters"][key]
+
 # All files of the download step
 def download_files():
     files = ["data/initial/dgrp/geneexpression.txt",

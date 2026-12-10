@@ -19,7 +19,8 @@ The pipeline is built with [Snakemake](https://snakemake.readthedocs.io/) and ma
 1. Downloads the data to `data/initial/dgrp/` and `data/initial/outbred/`
    (one job per file). The outbred VCF is imputed with Beagle once
    (`data/phased/outbred/`) and shared by the head and body datasets.
-2. Filters genotypes per dataset with `plink2` (autosomes 2L/2R/3L/3R/4,
+2. Filters genotypes per dataset with `plink2` (autosomes 2L/2R/3L/3R/4, and X for
+   datasets with only females (`female_only` in `config.yaml`: the Pallares datasets),
    biallelic SNPs, no missing genotypes, dataset-specific MAF; for outbred
    data only individuals with expression in that tissue) → `data/filtered/{dataset}/`.
 3. LD-prunes them with dataset-specific window/step/r² → `data/pruned/{dataset}/`.

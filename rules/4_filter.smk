@@ -4,7 +4,8 @@
 # ============================================================
 # Settings in config.yaml (filters).
 
-# MAF filtering: autosomal biallelic SNPs without missing genotypes
+# MAF filtering: biallelic SNPs without missing genotypes on the marker chromosomes
+# (autosomes; also X for datasets with only females, see marker_chromosomes)
 rule filter_genotypes:
     input:
         expand("data/standardized/{{dataset}}/genotypes.{ext}", ext = plinkextensions)
@@ -14,7 +15,7 @@ rule filter_genotypes:
         inprefix = "data/standardized/{dataset}/genotypes",
         outprefix = "data/filtered/{dataset}/genotypes",
         maf = config["filters"]["maf"],
-        chromosomes = config["filters"]["chromosomes"]
+        chromosomes = lambda wc: marker_chromosomes(wc.dataset)
     resources:
         mem_mb = 8000
     shell:

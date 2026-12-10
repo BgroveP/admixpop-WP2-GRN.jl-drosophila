@@ -79,7 +79,9 @@ rule standardize_genes_subset_dgrp:
 # ============================================================
 
 # Individuals of the tissue (IID = column 2 of the expression fam), from the
-# phased and imputed genotypes of the whole population
+# phased and imputed genotypes of the whole population. All flies are female
+# (config: female_only), which is set in the fam (sex 2), so that plink treats
+# the X chromosome as diploid.
 rule standardize_genotypes_pallares:
     input:
         vcf = "data/phased/pallares_shared/genotypes.vcf.gz",
@@ -94,9 +96,12 @@ rule standardize_genotypes_pallares:
         r"""
         set -euo pipefail
         cut -d ' ' -f 2 {input.fam} > {params.outprefix}.keep
+        printf '#IID\tSEX\n' > {params.outprefix}.sex
+        awk '{{print $1 "\t2"}}' {params.outprefix}.keep >> {params.outprefix}.sex
         plink2 --vcf {input.vcf}               \
                --allow-extra-chr               \
                --keep {params.outprefix}.keep  \
+               --update-sex {params.outprefix}.sex \
                --memory {resources.mem_mb}     \
                --make-bed                      \
                --out {params.outprefix}

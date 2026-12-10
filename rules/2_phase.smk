@@ -1,7 +1,7 @@
 
 # Pallares genotypes: the VCF (all 1289 individuals) has many missing calls.
 # Beagle phases the genotypes and imputes the missing calls. 
-# Autosomal biallelic SNPs only. 
+# Biallelic SNPs on the marker chromosomes (with X: all flies are female). 
 
 rule prefilter_pallares_for_phasing:
     input:
@@ -10,7 +10,7 @@ rule prefilter_pallares_for_phasing:
         "data/phased/pallares_shared/input.vcf.gz"
     params:
         outprefix = "data/phased/pallares_shared/input",
-        chromosomes = config["filters"]["chromosomes"]
+        chromosomes = marker_chromosomes("pallares_shared")
     resources:
         mem_mb = 8000
     threads:

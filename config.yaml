@@ -7,6 +7,7 @@ filters:
   maf: 0.01
   ld: {window: 4000, step: 5, r2: 0.2, r2_global: 0.8}   # r2_global: across-chromosome pruning
   chromosomes: "2L,2R,3L,3R,4"              # markers
+  chromosomes_female: "2L,2R,3L,3R,4,X"     # markers of datasets with only females (female_only)
   gene_chromosomes: "2L,2R,3L,3R,4,X,Y"     # genes: FlyBase position on one of these (autosomes and sex chromosomes)
   cis_eqtl_genes_only: true   # Pallares: only genes with a cis-eQTL (false: all genes)
   geneexpression_cor: 0.95     # genes with |correlation| >= this with a kept gene are removed
@@ -45,6 +46,10 @@ flybase:
     dgrp: "2014_03"            # DGRP2 genotypes: genome release 5
     pallares_body: "2026_03"   # assumed genome release 6
     pallares_head: "2026_03"
+
+# Datasets where all flies are female: their markers include the X chromosome
+# (filters: chromosomes_female). DGRP has both sexes.
+female_only: ["pallares_shared", "pallares_body", "pallares_head"]
 
 # GRN settings
 grn:
