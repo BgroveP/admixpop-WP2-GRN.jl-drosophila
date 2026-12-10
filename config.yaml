@@ -44,11 +44,12 @@ flybase:
   url: "https://s3ftp.flybase.org/releases/FB{release}/precomputed_files/genes/gene_map_table_fb_{release}.tsv.gz"
   release:
     dgrp: "2014_03"            # DGRP2 genotypes: genome release 5
-    pallares_body: "2026_03"   # assumed genome release 6
+    pallares_body: "2026_03"   # genome release 6 (Pallares et al. 2025: r6.14)
     pallares_head: "2026_03"
 
 # Datasets where all flies are female: their markers include the X chromosome
-# (filters: chromosomes_female). DGRP has both sexes.
+# (filters: chromosomes_female). Pallares et al. (2025), methods: "All samples used in
+# this study are female flies". DGRP has both sexes.
 female_only: ["pallares_shared", "pallares_body", "pallares_head"]
 
 # GRN settings
