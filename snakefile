@@ -26,6 +26,7 @@ rule endpoint:
         expand("data/standardized/{dataset}/{file}", dataset = DATASETS, file = STANDARDIZEDFILES),
         expand("data/final/{dataset}/{file}", dataset = DATASETS, file = FINALFILES),
         grn_targets(),
+        expand("results/{dataset}/grn_nogenegene/Q_effects.bin.gz", dataset = DATASETS),
         expand("results/{dataset}/plots/{plot}.png", dataset = DATASETS, plot = RESULTPLOTS),
     output:
         "results/yes.txt",
