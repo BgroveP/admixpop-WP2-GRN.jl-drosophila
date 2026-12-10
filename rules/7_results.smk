@@ -39,3 +39,25 @@ rule results:
         r"""
         julia --project=. {input.jlscript} {wildcards.dataset} {params.iterations}
         """
+
+# The same results for the GRN.jl run without gene-gene effects (rule grn_nogenegene),
+# in results/{dataset}/grn_nogenegene_results/
+rule results_nogenegene:
+    input:
+        "results/{dataset}/grn_nogenegene/Q_effects.bin.gz",
+        "data/final/{dataset}/genes.csv",
+        "data/final/{dataset}/loci.csv",
+        "data/annotation/{dataset}/gene_positions.tsv",
+        jlscript = "src/results.jl"
+    output:
+        expand("results/{{dataset}}/grn_nogenegene_results/plots/{plot}.png", plot = RESULTPLOTS),
+        "results/{dataset}/grn_nogenegene_results/cis_trans_eqtl.tsv"
+    params:
+        iterations = config["grn"]["iterations"]
+    resources:
+        mem_mb = 16000,
+        runtime = 120
+    shell:
+        r"""
+        julia --project=. {input.jlscript} {wildcards.dataset} {params.iterations} grn_nogenegene
+        """

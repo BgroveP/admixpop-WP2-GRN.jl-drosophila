@@ -17,7 +17,10 @@
 #      network_{i}_{gene}.{pdf,png,eps}
 #      circos_double.pdf/.png
 #    and the number of shared eQTL in results/{dataset}/shared_eqtl.tsv
-# Usage: julia results.jl <dataset> <iterations: start:step:stop>
+# Usage: julia results.jl <dataset> <iterations: start:step:stop> [<grn folder>]
+#   <grn folder>: the GRN.jl output folder in results/{dataset}/, default grn. Results of
+#   grn are written to results/{dataset}/ (as above); those of another folder, e.g.
+#   grn_nogenegene, to results/{dataset}/{grn folder}_results/ (plots/, grn.tsv, ...).
 using AlgebraOfGraphics
 using CairoMakie
 using CSV
@@ -65,16 +68,20 @@ savefig(name, fig; exts = ("png",)) =
     foreach(ext -> save(joinpath(plotdir, "$(name).$(ext)"), fig; px_per_unit = 2), exts)
 
 # Input
-length(ARGS) == 2 && occursin(r"^\d+:\d+:\d+$", ARGS[2]) ||
-    error("Usage: julia results.jl <dataset> <iterations: start:step:stop>, e.g. results.jl pallares_body 1000:10:70000 (got: $(join(ARGS, ' ')))")
-dataset, iterationstring = ARGS
+length(ARGS) in (2, 3) && occursin(r"^\d+:\d+:\d+$", ARGS[2]) ||
+    error("Usage: julia results.jl <dataset> <iterations: start:step:stop> [<grn folder>], e.g. results.jl pallares_body 1000:10:70000 grn_nogenegene (got: $(join(ARGS, ' ')))")
+dataset, iterationstring = ARGS[1:2]
+grnname = length(ARGS) == 3 ? ARGS[3] : "grn"
 start, step, stop = parse.(Int, split(iterationstring, ":"))
 iterations = start:step:stop   # the stored iterations of the chain
 nworst = 10
 
 # Directories
-grndir = "results/$(dataset)/grn"
-plotdir = "results/$(dataset)/plots"
+grndir = "results/$(dataset)/$(grnname)"
+isdir(grndir) || error("No GRN.jl output folder $(grndir)")
+resultdir = grnname == "grn" ? "results/$(dataset)" : "results/$(dataset)/$(grnname)_results"
+plotdir = joinpath(resultdir, "plots")
+println("Results of $(grndir) in $(resultdir)")
 finaldir = "data/final/$(dataset)"
 mkpath(plotdir)
 
@@ -162,7 +169,7 @@ markerchromosome(rs) = String(split(rs, "_")[1])
 markerbp(rs) = parse(Int, split(rs, "_")[2])
 
 # The network: all effects with a posterior inclusion probability >= 0.8
-netfile = "results/$(dataset)/grn.tsv"
+netfile = joinpath(resultdir, "grn.tsv")
 isfile(netfile) || summarize(grndir, threshold = 0.8, genes = genes, markers = markers, outfile = netfile)
 net = CSV.read(netfile, DataFrame, types = [String, String, Symbol, Float64])
 
@@ -236,7 +243,7 @@ for (label, minpip) in (("pip >= 0.8", 0.8), ("pip >= $(round(piplimit.marker, d
         push!(cistrans, (minpip, string(k), count(==(k), cls), length(unique(mg.target[cls .== k])), cisrange))
     end
 end
-CSV.write("results/$(dataset)/cis_trans_eqtl.tsv", cistrans, delim = '\t')
+CSV.write(joinpath(resultdir, "cis_trans_eqtl.tsv"), cistrans, delim = '\t')
 
 # Chromosome sectors around the circle, arc length proportional to the bp span of
 # the positions; `extra` adds sectors of a fixed fraction
@@ -631,7 +638,7 @@ println("Shared eQTL (same gene and chromosome, within $(bprange) bp):")
 for row in eachrow(sharedsummary)
     println("  ", rpad(row.measure * ":", 40), row.n)
 end
-CSV.write("results/$(dataset)/shared_eqtl.tsv", sharedsummary, delim = '\t')
+CSV.write(joinpath(resultdir, "shared_eqtl.tsv"), sharedsummary, delim = '\t')
 
 # ------------------------------------------------------------------
 # Side-by-side circos: genes innermost, eQTL markers at their true bp
