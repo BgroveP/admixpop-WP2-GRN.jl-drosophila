@@ -41,9 +41,16 @@ PIPRAMP = cgrad(["#84b9f3", "#257de0", "#1757ac", "#0e3d7e"])   # pip of gene-ge
 SIZE = (single = (700, 450), tall = (700, 650), wide = (1000, 420),
         circos = (1000, 900), double = (1700, 900), network = (1000, 900))
 
+# The figures are viewed about 12 cm (340 pt) wide, so text is scaled with the figure
+# width to TEXTPT at that width; legend symbols are scaled with the text.
+PRINTWIDTH, TEXTPT = 340, 9
+fs(size) = round(Int, TEXTPT * size[1] / PRINTWIDTH)        # base font size of a figure
+FIG(size) = (size = size, fontsize = fs(size))               # Figure / draw(figure = ...) settings
+LEG(size) = (patchsize = (1.6fs(size), fs(size)), rowgap = 0.3fs(size))   # Legend settings
+
 set_aog_theme!()
 update_theme!(fontsize = 14, textcolor = INK,
-              Axis = (titlesize = 16, titlefont = :bold, titlecolor = INK,
+              Axis = (titlefont = :bold, titlecolor = INK,
                       xgridcolor = GRIDCOL, ygridcolor = GRIDCOL,
                       xtickcolor = INK2, ytickcolor = INK2,
                       xticklabelcolor = INK2, yticklabelcolor = INK2,
@@ -95,7 +102,7 @@ plt = data(esslong) * mapping(:ess => "effective sample size", row = :parameter,
       histogram(bins = range(0, niter, length = 50), normalization = :pdf) +
       data(maxess) * mapping(:ess, row = :parameter) * visual(VLines, color = INK2, linestyle = :dash)
 savefig("ess_histograms", draw(plt, scales(Color = PARCOL); legend = (show = false,),
-                               axis = (ylabel = "density",), figure = (size = SIZE.tall,)))
+                               axis = (ylabel = "density",), figure = FIG(SIZE.tall)))
 
 # Densities of the posterior mean inclusion probabilities, in one panel
 for (par, m) in pairs((Gpi = means.Gpi, Qpi = means.Qpi))
@@ -106,7 +113,7 @@ pilong = stack(pidf, ["Gene-gene", "Marker-gene"], variable_name = :effect, valu
 plt = data(pilong) * mapping(:pi => "posterior mean of π", color = :effect => "") *
       AlgebraOfGraphics.density()
 savefig("pi_densities", draw(plt, scales(Color = (; palette = ["Gene-gene" => COL.gene, "Marker-gene" => COL.marker])),
-                             axis = (ylabel = "density",), figure = (size = SIZE.single,)))
+                             axis = (ylabel = "density",), legend = LEG(SIZE.single), figure = FIG(SIZE.single)))
 
 # ESS of Gpi and Qpi against the ESS of Rvar, with the mean in bins of 10
 esslong2 = stack(essdf, [:Gpi, :Qpi], variable_name = :parameter, value_name = :ess)
@@ -115,7 +122,7 @@ esslong2sum = combine(groupby(esslong2, [:g, :parameter]), :ess => mean => :ess)
 plt = data(esslong2) * mapping(:Rvar => "effective sample size of Rvar", :ess => "effective sample size",
                                col = :parameter, color = :parameter) * visual(Scatter, markersize = 5, alpha = 0.5) +
       data(esslong2sum) * mapping(:g, :ess, col = :parameter) * visual(Lines, color = INK, linewidth = 2)
-savefig("ess_scatter", draw(plt, scales(Color = PARCOL); legend = (show = false,), figure = (size = SIZE.wide,)))
+savefig("ess_scatter", draw(plt, scales(Color = PARCOL); legend = (show = false,), figure = FIG(SIZE.wide)))
 
 # Trace plots of a parameter: all genes and the genes with the lowest ESS
 function traceplots(traces::Matrix{Float64}, e::Vector{Float64}, name::String)
@@ -123,13 +130,13 @@ function traceplots(traces::Matrix{Float64}, e::Vector{Float64}, name::String)
     df = DataFrame(traces, :auto)
     df.iteration = iters
     plt = data(stack(df, Not(:iteration))) * mapping(:iteration, :value, group = :variable) * visual(Lines, color = (INK2, 0.3))
-    savefig(name, draw(plt; figure = (size = SIZE.wide,)))
+    savefig(name, draw(plt; figure = FIG(SIZE.wide)))
 
     worst = sortperm(e)[1:min(nworst, length(e))]
     dfworst = DataFrame(traces[:, worst], "gene " .* string.(worst))
     dfworst.iteration = iters
     plt = data(stack(dfworst, Not(:iteration))) * mapping(:iteration, :value, color = :variable => "") * visual(Lines)
-    savefig("$(name)_worst", draw(plt; figure = (size = SIZE.wide,)))
+    savefig("$(name)_worst", draw(plt; legend = LEG(SIZE.wide), figure = FIG(SIZE.wide)))
 end
 
 # Trace plots, switched off
@@ -174,6 +181,13 @@ if isfile(posfile)
 end
 println("FlyBase positions for $(length(genepositions)) of $(ngenes) genes")
 
+# The Circos plots show the autosomes only: genes with a FlyBase position on another
+# chromosome (X, Y, mitochondrion) are left out, with their effects; genes without a
+# FlyBase position are kept (placed by their lead eQTL or as unplaced)
+AUTOSOMES = Set(["2L", "2R", "3L", "3R", "4"])
+autosomal(g) = !haskey(genepositions, g) || genepositions[g][1] in AUTOSOMES
+println("Genes left out of the Circos plots (not on an autosome): ", count(!autosomal, genes))
+
 # Check of the genome build: prior cis-eQTL should lie close to their gene. Median
 # distances of several Mb (on 2R and 3R, ~4 Mb between genome releases 5 and 6) mean
 # that the FlyBase release in config.yaml does not match the genotypes.
@@ -212,7 +226,7 @@ function sectorangle(spans, ch, bp)
 end
 
 # White chromosome boxes with black edges and the chromosome name inside
-function draw_sectors!(ax, spans; radius, width, fontsize = 14)
+function draw_sectors!(ax, spans; radius, width, fontsize)
     for row in eachrow(spans)
         pad = 0.004                                   # visible gap between boxes
         a0, a1 = 2π * row.a0 + pad, 2π * (row.a0 + row.lenfrac) - pad
@@ -245,9 +259,10 @@ function gene_angles(plotgenes, net, markers; prevest = nothing, genepos = genep
             lead[row.gene] = row.rs
         end
     end
-    gpvals = collect(values(genepos))
-    sectorchr = vcat(markerchromosome.(markers), first.(gpvals), extrapos[1])
-    sectorbp = vcat(markerbp.(markers), last.(gpvals), extrapos[2])
+    gpvals = filter(p -> p[1] in AUTOSOMES, collect(values(genepos)))
+    keepextra = in(AUTOSOMES).(extrapos[1])
+    sectorchr = vcat(markerchromosome.(markers), first.(gpvals), extrapos[1][keepextra])
+    sectorbp = vcat(markerbp.(markers), last.(gpvals), extrapos[2][keepextra])
     chromosomes = Set(sectorchr)
     position(g) = haskey(genepos, g) ? genepos[g] :
                   haskey(lead, g) && markerchromosome(lead[g]) in chromosomes ?
@@ -269,7 +284,7 @@ end
 
 # Square axis without decorations for a Circos plot
 function circosaxis(pos; title = "")
-    ax = Axis(pos; aspect = DataAspect(), title = title, titlesize = 18,
+    ax = Axis(pos; aspect = DataAspect(), title = title,
               limits = (-1.08, 1.08, -1.08, 1.08))
     hidedecorations!(ax); hidespines!(ax)
     return ax
@@ -291,7 +306,8 @@ end
 # probable on top); gene dots are sized by the number of genes they regulate, and the
 # `nlabel` genes regulating the most genes are named.
 function circos_genes(net, markers; minpip, outfile, prevest = nothing, nlabel = 10)
-    gg = net[(net.type .=== :gene) .& (net.pip .>= minpip) .& (net.regulator .!= net.target), :]
+    gg = net[(net.type .=== :gene) .& (net.pip .>= minpip) .& (net.regulator .!= net.target) .&
+             autosomal.(net.regulator) .& autosomal.(net.target), :]
     sort!(gg, :pip)
     println("Gene-gene effects with pip >= $(round(minpip, digits = 6)): $(nrow(gg))")
     ggenes = unique(vcat(gg.regulator, gg.target))
@@ -301,7 +317,8 @@ function circos_genes(net, markers; minpip, outfile, prevest = nothing, nlabel =
     RG, RING, BANDWIDTH = 0.85, 0.97, 0.10
     pos(g, r = RG) = r .* Point2f(cos(angle[g]), sin(angle[g]))
 
-    fig = Figure(size = SIZE.circos)
+    fig = Figure(; FIG(SIZE.circos)...)
+    f = fs(SIZE.circos)
     ax = circosaxis(fig[1, 1]; title = "GRN.jl gene-gene effects ($(nrow(gg)))")
 
     # Links: quadratic Bézier curves pulled towards the centre, in one NaN-separated line
@@ -316,11 +333,11 @@ function circos_genes(net, markers; minpip, outfile, prevest = nothing, nlabel =
         lo = min(minpip, minimum(gg.pip))
         l = lines!(ax, pts; color = cols, colormap = PIPRAMP, colorrange = (lo, max(lo + eps(), 1.0)),
                    linewidth = 1, alpha = 0.6)
-        Colorbar(fig[1, 2], l; label = "posterior inclusion probability", height = Relative(0.4))
+        Colorbar(fig[1, 2], l; label = "posterior inclusion probability", height = Relative(0.5), width = 0.8f)
     end
 
     # Chromosome boxes
-    draw_sectors!(ax, spans; radius = RING, width = BANDWIDTH)
+    draw_sectors!(ax, spans; radius = RING, width = BANDWIDTH, fontsize = 0.7f)
 
     # Gene dots, sized by out-degree
     outdeg = countmap(gg.regulator)
@@ -333,7 +350,7 @@ function circos_genes(net, markers; minpip, outfile, prevest = nothing, nlabel =
     for g in first(sort(collect(keys(outdeg)), by = g -> -outdeg[g]), nlabel)
         a = mod(angle[g], 2π)
         flip = π / 2 < a < 3π / 2
-        t = text!(ax, pos(g, RG - 0.03); text = "$(g) ($(outdeg[g]))", fontsize = 11, color = INK,
+        t = text!(ax, pos(g, RG - 0.03); text = "$(g) ($(outdeg[g]))", fontsize = 0.7f, color = INK,
                   rotation = flip ? a + π : a, align = (flip ? :left : :right, :center))
         translate!(t, 0, 0, 3)
     end
@@ -352,8 +369,9 @@ circos_genes(net, markers; minpip = piplimit.gene, prevest = haseqtl ? prevest :
 # regulator; marker links and marker dots are drawn after (on top of) the genes.
 function circos_grn(net, markers; minpip, outfile, prevest = nothing,
                     genecolor = COL.gene, markercolor = COL.marker)
-    gg = net[(net.type .=== :gene) .& (net.pip .>= minpip.gene) .& (net.regulator .!= net.target), :]
-    mg = net[(net.type .=== :marker) .& (net.pip .>= minpip.marker), :]
+    gg = net[(net.type .=== :gene) .& (net.pip .>= minpip.gene) .& (net.regulator .!= net.target) .&
+             autosomal.(net.regulator) .& autosomal.(net.target), :]
+    mg = net[(net.type .=== :marker) .& (net.pip .>= minpip.marker) .& autosomal.(net.target), :]
     println("GRN.jl network: $(nrow(gg)) gene-gene and $(nrow(mg)) marker-gene effects")
     plotgenes = unique(vcat(gg.regulator, gg.target, mg.target))
     plotmarkers = unique(mg.regulator)
@@ -366,7 +384,8 @@ function circos_grn(net, markers; minpip, outfile, prevest = nothing,
     R, RING, BANDWIDTH = 0.88, 0.97, 0.10
     pos(n) = R .* Point2f(cos(angle[n]), sin(angle[n]))
 
-    fig = Figure(size = SIZE.circos)
+    fig = Figure(; FIG(SIZE.circos)...)
+    f = fs(SIZE.circos)
     ax = circosaxis(fig[1, 1]; title = "GRN.jl network")
 
     # Links: genes first, markers on top
@@ -381,7 +400,7 @@ function circos_grn(net, markers; minpip, outfile, prevest = nothing,
     end
 
     # Chromosome boxes
-    draw_sectors!(ax, spans; radius = RING, width = BANDWIDTH)
+    draw_sectors!(ax, spans; radius = RING, width = BANDWIDTH, fontsize = 0.7f)
 
     # Dots: genes first, markers on top
     for (nodes, col, z) in ((plotgenes, genecolor, 1), (plotmarkers, markercolor, 2))
@@ -392,8 +411,8 @@ function circos_grn(net, markers; minpip, outfile, prevest = nothing,
     end
 
     Legend(fig[1, 2],
-           [LineElement(color = genecolor, linewidth = 3), LineElement(color = markercolor, linewidth = 3)],
-           ["Gene-gene ($(nrow(gg)))", "Marker-gene ($(nrow(mg)))"], "Effect")
+           [LineElement(color = genecolor, linewidth = 0.25f), LineElement(color = markercolor, linewidth = 0.25f)],
+           ["Gene-gene ($(nrow(gg)))", "Marker-gene ($(nrow(mg)))"], "Effect"; LEG(SIZE.circos)...)
 
     savefig(outfile, fig; exts = ("png", "pdf"))
     return fig
@@ -489,13 +508,13 @@ function distance_histograms(d::DataFrame, what::String, suffix::String, col; bp
     xlabel = "distance to the nearest $(what) of the same gene (kb)"
     hist(d) = data(d) * mapping(:min_dist_kb => xlabel) * histogram(bins = 30) * visual(color = col)
     savefig("eqtl_distance_histogram_all$(suffix)",
-            draw(hist(regs); axis = (ylabel = "genes",), figure = (size = SIZE.single,)))
+            draw(hist(regs); axis = (ylabel = "genes",), figure = FIG(SIZE.single)))
 
     local_regs = subset(regs, :min_dist => x -> x .< bplimit)
     println("Fraction of local genes with nearest $(what) beyond $(bplimit) bp: ",
             1 - nrow(local_regs) / nrow(regs))
     savefig("eqtl_distance_histogram_local$(suffix)",
-            draw(hist(local_regs); axis = (ylabel = "genes",), figure = (size = SIZE.single,)))
+            draw(hist(local_regs); axis = (ylabel = "genes",), figure = FIG(SIZE.single)))
     return regs
 end
 
@@ -545,7 +564,8 @@ for i in 1:min(3, nrow(regs))
     # layout: spring layouts look better than circular for irregular neighborhoods
     lay = Spring(; iterations = 1000000, C = 10.0)
 
-    fig = Figure(size = SIZE.network)
+    fig = Figure(; FIG(SIZE.network)...)
+    f = fs(SIZE.network)
     ax = Axis(fig[1, 1]; title = "Network around $(node)",
               xautolimitmargin = (0.2, 0.2), yautolimitmargin = (0.2, 0.2))
 
@@ -557,13 +577,13 @@ for i in 1:min(3, nrow(regs))
         edge_color = (INK2, 0.4),                               # translucent, thin edges
         edge_width = 1,
         nlabels = sub_nodes,
-        nlabels_fontsize = 11,
+        nlabels_fontsize = 0.6f,
         nlabels_distance = 8,                                   # push labels outside nodes
         nlabels_color = INK,
     )
-    Legend(fig[1, 2], [MarkerElement(color = c, marker = :circle, markersize = 14) for c in
+    Legend(fig[1, 2], [MarkerElement(color = c, marker = :circle, markersize = 0.8f) for c in
                        (COL.gene, COLOR_BOTH, COLOR_PRIOR, COLOR_EST, COLOR_OTHER)],
-           ["Gene", "eQTL in both", "Pallares et al. eQTL", "GRN.jl eQTL", "Other marker"])
+           ["Gene", "eQTL in both", "Pallares et al. eQTL", "GRN.jl eQTL", "Other marker"]; LEG(SIZE.network)...)
 
     hidedecorations!(ax); hidespines!(ax)
     savefig("network_$(i)_$(node)", fig; exts = ("pdf", "png", "eps"))
@@ -618,6 +638,10 @@ function circos_double(curregs, preregs, net; piplimit, nodecolor, outfile, bpwi
     keep = (net.type .=== :marker) .& (net.pip .>= piplimit)
     grn_links   = [(r, t) for (r, t) in zip(net.regulator[keep], net.target[keep])]
     prior_links = [(r, g) for (r, g) in zip(preregs.rs, preregs.gene)]
+    # autosomes only: genes and markers
+    onautosome((r, g)) = autosomal(g) && markerchromosome(r) in AUTOSOMES
+    filter!(onautosome, grn_links)
+    filter!(onautosome, prior_links)
     link_pairs  = vcat(prior_links, grn_links)
 
     # ---- marker table (union of both panels) ----------------------
@@ -683,7 +707,8 @@ function circos_double(curregs, preregs, net; piplimit, nodecolor, outfile, bpwi
     end
 
     # ---- figure with two panels ------------------------------------
-    fig = Figure(size = SIZE.double)
+    fig = Figure(; FIG(SIZE.double)...)
+    f = fs(SIZE.double)
     axes = [circosaxis(fig[1, j]) for j in 1:2]
 
     # title, links, shared test (against the other panel), panel colour
@@ -721,7 +746,7 @@ function circos_double(curregs, preregs, net; piplimit, nodecolor, outfile, bpwi
         end
 
         # 2) chromosome boxes
-        draw_sectors!(ax, spans; radius = RING, width = BANDWIDTH)
+        draw_sectors!(ax, spans; radius = RING, width = BANDWIDTH, fontsize = 0.7f)
 
         # 3) gene nodes (innermost) and markers (middle layer), no labels
         gp = scatter!(ax, gene_pos; color = COL.gene, markersize = 4, strokewidth = 0)
@@ -732,10 +757,10 @@ function circos_double(curregs, preregs, net; piplimit, nodecolor, outfile, bpwi
         ax.title = title
     end
 
-    Legend(fig[2, 1:2], [[LineElement(color = c, linewidth = 3)] for c in (COLOR_PRIOR, COLOR_EST, COLOR_BOTH)],
+    Legend(fig[2, 1:2], [[LineElement(color = c, linewidth = 0.25f)] for c in (COLOR_PRIOR, COLOR_EST, COLOR_BOTH)],
            ["Pallares et al. eQTL", "GRN.jl eQTL",
             "Shared (same gene and chromosome, ≤ $(bpwin ÷ 1000) kb)"];
-           orientation = :horizontal, tellheight = true)
+           orientation = :horizontal, tellheight = true, LEG(SIZE.double)..., colgap = f)
 
     savefig(outfile, fig; exts = ("pdf", "png"))
     return fig
