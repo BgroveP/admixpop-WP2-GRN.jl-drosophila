@@ -108,25 +108,29 @@ rule prune_genotypes_global:
 # ============================================================
 # Gene expression filtering (same rule for all datasets)
 # ============================================================
-# Genes in the gene subset; genes that are too highly correlated with another
-# gene are removed (genes in column order, a gene is kept if its |correlation|
-# with every gene kept so far is below filters: geneexpression_cor)
+# Genes in the gene subset with a FlyBase position on one of filters: gene_chromosomes
+# (autosomes and sex chromosomes; genes without a FlyBase position, e.g. mitochondrial
+# or on unmapped scaffolds, are removed); genes that are too
+# highly correlated with another gene are removed (genes in column order, a gene is
+# kept if its |correlation| with every gene kept so far is below filters: geneexpression_cor)
 rule filter_geneexpression:
     input:
         expressions = "data/standardized/{dataset}/geneexpression.tsv",
         genes = "data/standardized/{dataset}/genes.tsv",
         subset = "data/standardized/{dataset}/genes_subset.tsv",
+        positions = "data/annotation/{dataset}/gene_positions.tsv",
         jlscript = "src/filter_geneexpression.jl"
     output:
         "data/selected/{dataset}/geneexpression.tsv",
         "data/selected/{dataset}/genes.tsv"
     params:
         maxcor = config["filters"]["geneexpression_cor"],
+        chromosomes = config["filters"]["gene_chromosomes"],
         outdir = "data/selected/{dataset}"
     resources:
         mem_mb = 16000
     shell:
         r"""
         julia --project=. {input.jlscript} {input.expressions} {input.genes} {input.subset} \
-              {params.maxcor} {params.outdir}
+              {input.positions} {params.chromosomes} {params.maxcor} {params.outdir}
         """

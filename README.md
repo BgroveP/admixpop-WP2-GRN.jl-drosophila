@@ -26,7 +26,9 @@ The pipeline is built with [Snakemake](https://snakemake.readthedocs.io/) and ma
 4. Subsets expressions, genotypes and builds the fixed-effect design matrix
    → `data/final/{dataset}/` (`geneexpressions.csv`, `genes.csv`, `samples.csv`,
    `genotypes.csv`, `fixeddesignmatrix.tsv`). DGRP: sex + line + sex×line;
-   outbred: intercept + batch (factor) + GEMMA covariates.
+   outbred: intercept + batch (factor) + GEMMA covariates. Genes are kept only
+   if they have a FlyBase position on an autosome or a sex chromosome (`data/annotation/{dataset}/gene_positions.tsv`,
+   FlyBase release per dataset in `config.yaml` to match the genome build).
 5. Runs GRN (`src/run_GRN.jl`) for the datasets listed under
    `grn:` in `config.yaml` → `results/{dataset}/grn/`.
 

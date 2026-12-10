@@ -1,8 +1,9 @@
-# Genomic positions of the analysed genes, from the FlyBase gene map table of the
-# release that matches the genome build of the dataset (config.yaml: flybase)
+# Genomic positions of all genes of a dataset, from the FlyBase gene map table of the
+# release that matches the genome build of the dataset (config.yaml: flybase). Used to
+# keep the autosomal genes (rule filter_geneexpression) and in the plots.
 rule gene_positions:
     input:
-        genes = "data/final/{dataset}/genes.csv",
+        genes = "data/standardized/{dataset}/genes.tsv",
         table = lambda wc: f"data/initial/flybase/gene_map_table_fb_{config['flybase']['release'][wc.dataset]}.tsv",
         jlscript = "src/gene_positions.jl"
     output:

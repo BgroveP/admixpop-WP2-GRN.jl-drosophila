@@ -1,15 +1,15 @@
-# Genomic positions of the analysed genes, from a FlyBase gene map table.
+# Genomic positions of the genes of a dataset, from a FlyBase gene map table.
 # Genes are matched on their FlyBase id (primary_FBid), else on their symbol
 # (current_symbol). Positions are taken from sequence_loc (<arm>:<start>..<end>(<strand>)),
 # only for D. melanogaster genes on the chromosome arms in `arms`.
 # Input:
-#   genes.csv          gene ids, one per line (data/final/{dataset}/genes.csv)
+#   genes              gene ids, one per line (data/standardized/{dataset}/genes.tsv)
 #   gene_map_table     FlyBase gene_map_table_fb_<release>.tsv; header lines start with ##,
 #                      the last of them names the columns (older releases have no
 #                      organism_abbreviation column)
 # Output (tab-separated, header: gene, symbol, chromosome, start, end, mid), one row per
 # gene with a position; genes without one are reported and left out.
-# Usage: julia gene_positions.jl <genes.csv> <gene_map_table.tsv> <output.tsv>
+# Usage: julia gene_positions.jl <genes.tsv> <gene_map_table.tsv> <output.tsv>
 using CSV
 using DataFrames
 
