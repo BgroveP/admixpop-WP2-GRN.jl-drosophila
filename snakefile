@@ -28,6 +28,8 @@ rule endpoint:
         grn_targets(),
         expand("results/{dataset}/grn_nogenegene/Q_effects.bin.gz", dataset = DATASETS),
         expand("results/{dataset}/plots/{plot}.png", dataset = DATASETS, plot = RESULTPLOTS),
+        expand("results/{dataset}/grn_nogenegene_results/plots/{plot}.png", dataset = DATASETS, plot = RESULTPLOTS),
+        expand("results/{dataset}/grn_nogenegene_results/cis_trans_eqtl.tsv", dataset = DATASETS),
     output:
         "results/yes.txt",
     shell:
