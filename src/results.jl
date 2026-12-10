@@ -9,6 +9,7 @@
 #    genes at their FlyBase position (data/annotation/{dataset}/gene_positions.tsv):
 #      circos_genes.png/.pdf           gene-gene effects
 #      circos_grn.png/.pdf             gene-gene and marker-gene effects on one ring
+#    and prints the number of cis- and trans-eQTL (cis: within 100 kb of the gene)
 # 3. Only when previously estimated cis-eQTL exist (data/initial/{dataset}/cis_eqtl.tsv,
 #    the Pallares datasets): overlap of the marker-gene effects with those eQTL
 #      eqtl_distance_histogram_{all,local}{,_rev}.png
@@ -200,6 +201,29 @@ if haseqtl && !isempty(genepositions)
     for g in groupby(sort(d, :chromosome), :chromosome)
         println("  ", rpad(first(g.chromosome), 4), round(median(g.dist) / 1000, digits = 1), " (n = $(nrow(g)))")
     end
+end
+
+# cis- and trans-eQTL of GRN.jl: a marker-gene effect is cis when the marker lies on the
+# gene's chromosome within cisrange bp of the gene body (FlyBase start..end), trans when
+# it does not, and unplaced when the gene has no FlyBase position
+cisrange = 100_000
+genebody = isfile(posfile) ?
+    Dict(g => (c, s, e) for (g, c, s, e) in zip(gp.gene, gp.chromosome, gp.start, gp[!, :end])) :
+    Dict{String,Tuple{String,Int,Int}}()
+function eqtlclass(rs, gene)
+    haskey(genebody, gene) || return :unplaced
+    c, s, e = genebody[gene]
+    bp = markerbp(rs)
+    markerchromosome(rs) == c && s - cisrange <= bp <= e + cisrange ? :cis : :trans
+end
+println("GRN.jl eQTL, cis = within $(cisrange) bp of the gene body:")
+for (label, minpip) in (("pip >= 0.8", 0.8), ("pip >= $(round(piplimit.marker, digits = 6))", piplimit.marker))
+    mg = filter(r -> r.type == :marker && r.pip >= minpip, net)
+    cls = eqtlclass.(mg.regulator, mg.target)
+    println("  ", rpad(label * ":", 20), "cis ", count(==(:cis), cls),
+            ", trans ", count(==(:trans), cls), ", unplaced ", count(==(:unplaced), cls),
+            " (genes with a cis-eQTL: ", length(unique(mg.target[cls .== :cis])),
+            ", with a trans-eQTL: ", length(unique(mg.target[cls .== :trans])), ")")
 end
 
 # Chromosome sectors around the circle, arc length proportional to the bp span of
