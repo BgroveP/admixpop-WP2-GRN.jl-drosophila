@@ -171,7 +171,7 @@ eqtlfile = "data/initial/$(dataset)/cis_eqtl.tsv"
 haseqtl = isfile(eqtlfile)
 if haseqtl
     prevest = CSV.read(eqtlfile, DataFrame)
-    deleteat!(prevest, prevest.chr .== 5)
+    #deleteat!(prevest, prevest.chr .== 5)
 end
 
 # Gene positions from FlyBase (src/gene_positions.jl): gene => (chromosome, midpoint)
@@ -186,7 +186,7 @@ println("FlyBase positions for $(length(genepositions)) of $(ngenes) genes")
 # The Circos plots show only genes with a FlyBase position on an autosome: genes on
 # another chromosome (X, Y, mitochondrion) or without a FlyBase position are left out,
 # with their effects
-AUTOSOMES = Set(["2L", "2R", "3L", "3R", "4"])
+AUTOSOMES = Set(["2L", "2R", "3L", "3R", "4", "X"])
 autosomal(g) = haskey(genepositions, g) && genepositions[g][1] in AUTOSOMES
 println("Genes left out of the Circos plots (no FlyBase position on an autosome): ",
         count(!autosomal, genes), " of ", length(genes))
@@ -396,7 +396,7 @@ function circos_grn(net, markers; minpip, outfile,
 
     fig = Figure(; FIG(SIZE.circos)...)
     f = fs(SIZE.circos)
-    ax = circosaxis(fig[1, 1]; title = "GRN.jl network")
+    ax = circosaxis(fig[1, 1]; title = "")
 
     # Links: genes first, markers on top
     for (d, col, z) in ((gg, genecolor, 0.1), (mg, markercolor, 0.2))
@@ -420,9 +420,9 @@ function circos_grn(net, markers; minpip, outfile,
         translate!(s, 0, 0, z)
     end
 
-    Legend(fig[1, 2],
-           [LineElement(color = genecolor, linewidth = 0.25f), LineElement(color = markercolor, linewidth = 0.25f)],
-           ["Gene-gene ($(nrow(gg)))", "Marker-gene ($(nrow(mg)))"], "Effect"; LEG(SIZE.circos)...)
+    #Legend(fig[1, 2],
+    #       [LineElement(color = genecolor, linewidth = 0.25f), LineElement(color = markercolor, linewidth = 0.25f)],
+    #       ["Gene-gene ($(nrow(gg)))", "Marker-gene ($(nrow(mg)))"], "Effect"; LEG(SIZE.circos)...)
 
     savefig(outfile, fig; exts = ("png", "pdf"))
     return fig
@@ -767,10 +767,10 @@ function circos_double(curregs, preregs, net; piplimit, nodecolor, outfile, bpwi
         ax.title = title
     end
 
-    Legend(fig[2, 1:2], [[LineElement(color = c, linewidth = 0.25f)] for c in (COLOR_PRIOR, COLOR_EST, COLOR_BOTH)],
-           ["Pallares et al. eQTL", "GRN.jl eQTL",
-            "Shared (same gene and chromosome, ≤ $(bpwin ÷ 1000) kb)"];
-           orientation = :horizontal, tellheight = true, LEG(SIZE.double)..., colgap = f)
+    #Legend(fig[2, 1:2], [[LineElement(color = c, linewidth = 0.25f)] for c in (COLOR_PRIOR, COLOR_EST, COLOR_BOTH)],
+    #       ["Pallares et al. eQTL", "GRN.jl eQTL",
+    #        "Shared (same gene and chromosome, ≤ $(bpwin ÷ 1000) kb)"];
+    #       orientation = :horizontal, tellheight = true, LEG(SIZE.double)..., colgap = f)
 
     savefig(outfile, fig; exts = ("pdf", "png"))
     return fig
