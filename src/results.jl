@@ -206,23 +206,22 @@ end
 # cis- and trans-eQTL of GRN.jl: a marker-gene effect is
 #   cis              marker on the gene's chromosome arm, within cisrange bp of the gene
 #                    body (FlyBase start..end)
-#   trans_same       other markers on the same chromosome (2L/2R are chromosome 2, 3L/3R 3)
+#   trans_same       other markers on the same chromosome arm (2L and 2R count as different)
 #   trans_cross      markers on another chromosome
 #   unplaced         gene without a FlyBase position
 cisrange = 100_000
 genebody = isfile(posfile) ?
     Dict(g => (c, s, e) for (g, c, s, e) in zip(gp.gene, gp.chromosome, gp.start, gp[!, :end])) :
     Dict{String,Tuple{String,Int,Int}}()
-chromosomeof(arm) = replace(arm, r"[LR]$" => "")
 function eqtlclass(rs, gene)
     haskey(genebody, gene) || return :unplaced
     c, s, e = genebody[gene]
     mc, bp = markerchromosome(rs), markerbp(rs)
     mc == c && s - cisrange <= bp <= e + cisrange && return :cis
-    chromosomeof(mc) == chromosomeof(c) ? :trans_same : :trans_cross
+    mc == c ? :trans_same : :trans_cross
 end
 EQTLCLASSES = (:cis, :trans_same, :trans_cross, :unplaced)
-println("GRN.jl eQTL (cis: within $(cisrange) bp of the gene body; trans: same or other chromosome)")
+println("GRN.jl eQTL (cis: within $(cisrange) bp of the gene body; trans: same or other chromosome arm)")
 println("  ", rpad("", 20), join(lpad.(string.(EQTLCLASSES), 12)), "   (number of genes with one)")
 for (label, minpip) in (("pip >= 0.8", 0.8), ("pip >= $(round(piplimit.marker, digits = 6))", piplimit.marker))
     mg = filter(r -> r.type == :marker && r.pip >= minpip, net)
