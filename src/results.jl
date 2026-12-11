@@ -168,11 +168,18 @@ piplimit = (gene = 1 - 0.05 / ngenes, marker = 1 - 0.05 / nmarkers)
 markerchromosome(rs) = String(split(rs, "_")[1])
 markerbp(rs) = parse(Int, split(rs, "_")[2])
 
-# The network: all effects with a posterior inclusion probability >= 0.8, rebuilt from
-# the GRN.jl output on every run (never a grn.tsv of an earlier GRN.jl run)
+# The network: all effects with a posterior inclusion probability >= 0.8. Rebuilt from
+# the GRN.jl output when grn.tsv is missing or older than any file in grndir (so a
+# grn.tsv of an earlier GRN.jl run is never used)
 netfile = joinpath(resultdir, "grn.tsv")
-rm(netfile, force = true)
-summarize(grndir, threshold = 0.8, genes = genes, markers = markers, outfile = netfile)
+grnmtime = maximum(mtime(joinpath(grndir, f)) for f in readdir(grndir))
+if !isfile(netfile) || mtime(netfile) < grnmtime
+    println("Building $(netfile) from $(grndir)")
+    rm(netfile, force = true)
+    summarize(grndir, threshold = 0.8, genes = genes, markers = markers, outfile = netfile)
+else
+    println("Using $(netfile): newer than the files in $(grndir)")
+end
 net = CSV.read(netfile, DataFrame, types = [String, String, Symbol, Float64])
 
 # Previously estimated cis-eQTL (Pallares datasets only), without chromosome 5
