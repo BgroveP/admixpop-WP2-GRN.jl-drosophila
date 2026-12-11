@@ -11,8 +11,9 @@
 #      circos_grn.png/.pdf             gene-gene and marker-gene effects on one ring
 #    and the number of cis- and trans-eQTL (cis: within 100 kb of the gene) in
 #    results/{dataset}/cis_trans_eqtl.tsv
-# 3. Only when previously estimated cis-eQTL exist (data/initial/{dataset}/cis_eqtl.tsv,
-#    the Pallares datasets): overlap of the marker-gene effects with those eQTL
+# 3. Only when previously estimated eQTL exist (data/standardized/{dataset}/eqtl.tsv, the
+#    cis- and trans-eQTL of the Pallares datasets): overlap of the marker-gene effects
+#    with those eQTL
 #      eqtl_distance_histogram_{all,local}{,_rev}.png
 #      network_{i}_{gene}.{pdf,png,eps}
 #      circos_double.pdf/.png
@@ -182,12 +183,13 @@ else
 end
 net = CSV.read(netfile, DataFrame, types = [String, String, Symbol, Float64])
 
-# Previously estimated cis-eQTL (Pallares datasets only), without chromosome 5
-eqtlfile = "data/initial/$(dataset)/cis_eqtl.tsv"
+# Previously estimated cis- and trans-eQTL (Pallares datasets only; column type: cis or
+# trans; rule combine_eqtl_pallares)
+eqtlfile = "data/standardized/$(dataset)/eqtl.tsv"
 haseqtl = isfile(eqtlfile)
 if haseqtl
-    prevest = CSV.read(eqtlfile, DataFrame)
-    #deleteat!(prevest, prevest.chr .== 5)
+    prevest = CSV.read(eqtlfile, DataFrame, types = Dict(:rs => String, :gene => String, :type => String))
+    println("Prior eQTL: ", count(==("cis"), prevest.type), " cis and ", count(==("trans"), prevest.type), " trans")
 end
 
 # Gene positions from FlyBase (src/gene_positions.jl): gene => (chromosome, midpoint)
@@ -211,7 +213,8 @@ println("Genes left out of the Circos plots (no FlyBase position on an autosome)
 # distances of several Mb (on 2R and 3R, ~4 Mb between genome releases 5 and 6) mean
 # that the FlyBase release in config.yaml does not match the genotypes.
 if haseqtl && !isempty(genepositions)
-    d = DataFrame(chromosome = markerchromosome.(prevest.rs), bp = markerbp.(prevest.rs), gene = prevest.gene)
+    cis = prevest[prevest.type .== "cis", :]
+    d = DataFrame(chromosome = markerchromosome.(cis.rs), bp = markerbp.(cis.rs), gene = cis.gene)
     filter!(r -> haskey(genepositions, r.gene) && genepositions[r.gene][1] == r.chromosome, d)
     d.dist = abs.(d.bp .- [genepositions[g][2] for g in d.gene])
     println("Median distance (kb) of the prior cis-eQTL to their gene (genome build check):")
@@ -455,23 +458,25 @@ circos_grn(net, markers; minpip = piplimit,
 if haseqtl
 
 # ------------------------------------------------------------------
-# Keep only the most significant eQTL within a 100kb window (per gene) Unless present in our GRN
+# Keep only the most significant eQTL within a 100kb window (per gene and chromosome),
+# unless present in our GRN
 # ------------------------------------------------------------------
 bprange = 100_000
 netlist = (net.regulator .* net.target)[net.type .== :marker]
 sort!(prevest, :p_wald)                      # most significant first
-kept_bp = Dict{String, Vector{Int}}()        # gene => positions of kept eQTLs
+kept_bp = Dict{Tuple{String,String}, Vector{Int}}()   # (gene, chromosome) => positions of kept eQTLs
 keep = zeros(Bool, nrow(prevest))
 
 for (i, row) in enumerate(eachrow(prevest))
-    bps = get!(kept_bp, row.gene, Int[])
+    bps = get!(kept_bp, (row.gene, markerchromosome(row.rs)), Int[])
     close = any(abs(row.ps - b) <= bprange for b in bps)
     keep[i] = !close | (row.rs * row.gene in netlist)
     close || push!(bps, row.ps)
 end
 
 prevest = prevest[keep, :]
-println("Retained ", nrow(prevest), " eQTLs after 100kb deduplication")
+println("Retained ", nrow(prevest), " eQTLs after 100kb deduplication (",
+        count(==("cis"), prevest.type), " cis, ", count(==("trans"), prevest.type), " trans)")
 
 # ------------------------------------------------------------------
 # Build ONE graph over a single, shared node list.

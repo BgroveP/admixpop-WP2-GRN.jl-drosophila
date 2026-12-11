@@ -149,3 +149,26 @@ rule standardize_genes_subset_pallares:
             tr -s ' \t' '\n' < {input.geneorder} | sed '/^$/d' > {output}
         fi
         """
+
+# The cis- and trans-eQTL of Pallares et al. (2025) in one table, for the comparison
+# with GRN.jl (src/results.jl): the 15 GEMMA columns shared by both tables (chr ... fdr;
+# the DeepArk columns of the cis table are dropped) and a column type (cis or trans).
+# The gene subset (rule standardize_genes_subset_pallares) still uses the cis-eQTL only.
+rule combine_eqtl_pallares:
+    input:
+        cis = "data/initial/{pallares}/cis_eqtl.tsv",
+        trans = "data/initial/{pallares}/trans_eqtl.tsv"
+    output:
+        "data/standardized/{pallares}/eqtl.tsv"
+    shell:
+        r"""
+        set -euo pipefail
+        if [ "$(head -1 {input.cis} | tr -d '\r' | cut -f 1-15)" != "$(head -1 {input.trans} | tr -d '\r' | cut -f 1-15)" ]; then
+            echo "The first 15 columns of {input.cis} and {input.trans} differ" >&2
+            exit 1
+        fi
+        printf '%s\ttype\n' "$(head -1 {input.cis} | tr -d '\r' | cut -f 1-15)" > {output}.part
+        tail -n +2 {input.cis}   | tr -d '\r' | cut -f 1-15 | awk -v OFS='\t' 'NF {{ print $0, "cis" }}'   >> {output}.part
+        tail -n +2 {input.trans} | tr -d '\r' | cut -f 1-15 | awk -v OFS='\t' 'NF {{ print $0, "trans" }}' >> {output}.part
+        mv {output}.part {output}
+        """

@@ -15,10 +15,15 @@ rule gene_positions:
         julia --project=. {input.jlscript} {input.genes} {input.table} {output}
         """
 
+# Pallares datasets: the cis- and trans-eQTL of Pallares et al. (2025) (rule
+# combine_eqtl_pallares), compared with the GRN.jl eQTL in src/results.jl
+def prior_eqtl(wc):
+    return [f"data/standardized/{wc.dataset}/eqtl.tsv"] if wc.dataset in PALLARES else []
+
 # Results of the GRN.jl run of a dataset (src/results.jl): convergence diagnostics
 # (ESS and trace plots of Rvar, Gpi and Qpi), the network (results/{dataset}/grn.tsv)
 # with a Circos plot of the gene-gene effects and, for the Pallares datasets, the
-# overlap with the previously estimated cis-eQTL. Plots in results/{dataset}/plots/
+# overlap with the previously estimated cis- and trans-eQTL. Plots in results/{dataset}/plots/
 # (the declared plot names are in RESULTPLOTS in the snakefile).
 rule results:
     input:
@@ -26,6 +31,7 @@ rule results:
         "data/final/{dataset}/genes.csv",
         "data/final/{dataset}/loci.csv",
         "data/annotation/{dataset}/gene_positions.tsv",
+        prior_eqtl,
         jlscript = "src/results.jl"
     output:
         expand("results/{{dataset}}/plots/{plot}.png", plot = RESULTPLOTS),
@@ -48,6 +54,7 @@ rule results_nogenegene:
         "data/final/{dataset}/genes.csv",
         "data/final/{dataset}/loci.csv",
         "data/annotation/{dataset}/gene_positions.tsv",
+        prior_eqtl,
         jlscript = "src/results.jl"
     output:
         expand("results/{{dataset}}/grn_nogenegene_results/plots/{plot}.png", plot = RESULTPLOTS),

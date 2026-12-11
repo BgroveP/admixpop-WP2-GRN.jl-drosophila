@@ -31,11 +31,13 @@ urls:
     geneorder.tsv: "geneorderFAMfile_body_939ind.Sep221.txt"
     covariates.tsv: "ctrl_headbody.final.body.covs.forGemma.939ind.Sep221"
     cis_eqtl.tsv: "TableS6A_GEMMAoutput_cisbody.txt"
+    trans_eqtl.tsv: "TableS6C_GEMMAoutput_transbody.txt"
   pallares_head:
     geneexpression.fam: "ctrl_headbody.final.headonlynorelatedness1.940ind.Sep221.fam"   # columns 6+: expressions
     geneorder.tsv: "geneorderFAMfile_head_940ind.Sep221.txt"
     covariates.tsv: "ctrl_headbody.final.head.covs.forGemma.940ind.Sep221"
     cis_eqtl.tsv: "TableS6B_GEMMAoutput_cishead.txt"
+    trans_eqtl.tsv: "TableS6D_GEMMAoutput_transhead.txt"
 
 # FlyBase gene map tables (gene coordinates, used to place genes in the plots).
 # The release must match the genome build of the genotypes: FB2014_03 is the last
