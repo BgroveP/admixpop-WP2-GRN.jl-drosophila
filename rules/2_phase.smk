@@ -1,7 +1,8 @@
 
 # Pallares genotypes: the VCF (all 1289 individuals) has many missing calls.
 # Beagle phases the genotypes and imputes the missing calls. 
-# Biallelic SNPs on the marker chromosomes (with X: all flies are female). 
+# Biallelic SNPs on the marker chromosomes (with X: all flies are female). plink2 only
+# imports X with sex information, so every sample of the VCF is set to female (sex 2).
 
 rule prefilter_pallares_for_phasing:
     input:
@@ -17,8 +18,14 @@ rule prefilter_pallares_for_phasing:
         4
     shell:
         r"""
+            set -euo pipefail
+            printf '#IID\tSEX\n' > {params.outprefix}.sex
+            (gzip -dc {input} || true) \
+                | awk '/^#CHROM/ {{ for (i = 10; i <= NF; i++) print $i "\t2"; exit }}' \
+                >> {params.outprefix}.sex
             plink2 --vcf {input}                \
                   --allow-extra-chr             \
+                  --update-sex {params.outprefix}.sex \
                   --vcf-half-call missing       \
                   --chr {params.chromosomes}    \
                   --snps-only just-acgt         \
