@@ -52,6 +52,7 @@ rule final_genotypes:
         set -euo pipefail
         plink2 --bfile {params.inprefix}       \
                --allow-extra-chr               \
+               --chr-set 1 no-y no-xy no-mt \
                --export A                      \
                --memory 8000                   \
                --out {params.outdir}/genotypes

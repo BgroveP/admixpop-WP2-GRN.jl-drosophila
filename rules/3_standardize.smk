@@ -33,6 +33,7 @@ rule standardize_genotypes_dgrp:
             {input.samples} {params.inprefix}.fam > {params.outprefix}.keep
         plink2 --bfile {params.inprefix}       \
                --allow-extra-chr               \
+               --chr-set 1 no-y no-xy no-mt \
                --keep {params.outprefix}.keep  \
                --memory {resources.mem_mb}     \
                --make-bed                      \
@@ -100,6 +101,7 @@ rule standardize_genotypes_pallares:
         awk '{{print $1 "\t2"}}' {params.outprefix}.keep >> {params.outprefix}.sex
         plink2 --vcf {input.vcf}               \
                --allow-extra-chr               \
+               --chr-set 1 no-y no-xy no-mt \
                --keep {params.outprefix}.keep  \
                --update-sex {params.outprefix}.sex \
                --memory {resources.mem_mb}     \
