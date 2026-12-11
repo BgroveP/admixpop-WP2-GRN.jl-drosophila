@@ -3,9 +3,12 @@
 # Beagle phases the genotypes and imputes the missing calls. 
 # Biallelic SNPs on the marker chromosomes (with X: all flies are female). plink2 only
 # imports X with sex information, so every sample of the VCF is set to female (sex 2).
-# plink2 assumes a human genome; --chr-set 1 no-y no-xy no-mt (in every plink2 call)
-# declares a genome with an X but no human pseudoautosomal region, which plink2 would
-# otherwise expect in the first 2.7 Mb of X. 2L-4 are named chromosomes (--allow-extra-chr).
+# plink2 assumes a human genome; --chr-set 4 no-y no-xy no-mt (in every plink2 call)
+# declares a genome with autosomes 1-4, an X (code 5) and no human pseudoautosomal
+# region, which plink2 would otherwise expect in the first 2.7 Mb of X. 4 autosomes, not
+# the 3 pairs of the fly, so that chromosome 4 (a numeric code) is an autosome: with n
+# autosomes, code n+1 is X and n+3 the pseudoautosomal XY. 2L-3R are named chromosomes
+# (--allow-extra-chr).
 
 rule prefilter_pallares_for_phasing:
     input:
@@ -28,7 +31,7 @@ rule prefilter_pallares_for_phasing:
                 >> {params.outprefix}.sex
             plink2 --vcf {input}                \
                   --allow-extra-chr             \
-                  --chr-set 1 no-y no-xy no-mt \
+                  --chr-set 4 no-y no-xy no-mt \
                   --update-sex {params.outprefix}.sex \
                   --vcf-half-call missing       \
                   --chr {params.chromosomes}    \

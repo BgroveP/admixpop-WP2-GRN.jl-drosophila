@@ -22,7 +22,7 @@ rule filter_genotypes:
         r"""
         plink2 --bfile {params.inprefix}       \
                --allow-extra-chr               \
-               --chr-set 1 no-y no-xy no-mt \
+               --chr-set 4 no-y no-xy no-mt \
                --chr {params.chromosomes}      \
                --snps-only just-acgt           \
                --max-alleles 2                 \
@@ -55,7 +55,7 @@ rule prune_genotypes:
         r"""
         plink2 --bfile {params.inprefix}                                    \
                --allow-extra-chr                                            \
-               --chr-set 1 no-y no-xy no-mt \
+               --chr-set 4 no-y no-xy no-mt \
                --indep-pairwise {params.window} {params.step} {params.r2}   \
                --threads {threads}                                          \
                --memory {resources.mem_mb}                                  \
@@ -63,7 +63,7 @@ rule prune_genotypes:
 
         plink2 --bfile {params.inprefix}               \
                --allow-extra-chr                       \
-               --chr-set 1 no-y no-xy no-mt \
+               --chr-set 4 no-y no-xy no-mt \
                --extract {params.outprefix}.prune.in   \
                --memory {resources.mem_mb}             \
                --make-bed                              \
@@ -93,7 +93,7 @@ rule prune_genotypes_global:
         set -euo pipefail
         plink2 --bfile {params.inprefix}       \
                --allow-extra-chr               \
-               --chr-set 1 no-y no-xy no-mt \
+               --chr-set 4 no-y no-xy no-mt \
                --export A                      \
                --memory 8000                   \
                --out {params.outprefix}
@@ -104,7 +104,7 @@ rule prune_genotypes_global:
 
         plink2 --bfile {params.inprefix}               \
                --allow-extra-chr                       \
-               --chr-set 1 no-y no-xy no-mt \
+               --chr-set 4 no-y no-xy no-mt \
                --extract {params.outprefix}.prune.in   \
                --memory 8000                           \
                --make-bed                              \
