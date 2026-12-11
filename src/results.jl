@@ -356,12 +356,14 @@ function circos_genes(net, markers; minpip, outfile, nlabel = 10)
     # Chromosome boxes
     draw_sectors!(ax, spans; radius = RING, width = BANDWIDTH, fontsize = 0.7f)
 
-    # Gene dots, sized by out-degree
+    # Gene dots, sized by out-degree (none without gene-gene effects)
     outdeg = countmap(gg.regulator)
-    deg = [get(outdeg, g, 0) for g in ggenes]
-    s = scatter!(ax, [pos(g) for g in ggenes]; color = ifelse.(deg .> 0, COL.gene, COL.other),
-                 markersize = 4 .+ 3 .* sqrt.(deg), strokecolor = :white, strokewidth = 0.5)
-    translate!(s, 0, 0, 2)
+    if !isempty(ggenes)
+        deg = Int[get(outdeg, g, 0) for g in ggenes]
+        s = scatter!(ax, Point2f[pos(g) for g in ggenes]; color = ifelse.(deg .> 0, COL.gene, COL.other),
+                     markersize = 4 .+ 3 .* sqrt.(deg), strokecolor = :white, strokewidth = 0.5)
+        translate!(s, 0, 0, 2)
+    end
 
     # Names of the main regulators, inside the circle
     for g in first(sort(collect(keys(outdeg)), by = g -> -outdeg[g]), nlabel)
@@ -422,7 +424,7 @@ function circos_grn(net, markers; minpip, outfile,
     # Dots: genes first, markers on top
     for (nodes, col, z) in ((plotgenes, genecolor, 1), (plotmarkers, markercolor, 2))
         isempty(nodes) && continue
-        s = scatter!(ax, [pos(n) for n in nodes]; color = col, markersize = 6,
+        s = scatter!(ax, Point2f[pos(n) for n in nodes]; color = col, markersize = 6,
                      strokecolor = :white, strokewidth = 0.5)
         translate!(s, 0, 0, z)
     end
@@ -707,10 +709,10 @@ function circos_double(curregs, preregs, net; piplimit, nodecolor, outfile, bpwi
     # ---- marker positions at true genomic coordinates --------------
     mar_angle = Dict(rs => bp2angle(ch, bp)
                      for (rs, ch, bp) in zip(mar_df.rs, mar_df.chromosome, mar_df.bp))
-    mar_pos = [R1 .* Point2f(cos(mar_angle[rs]), sin(mar_angle[rs])) for rs in mar_df.rs]
+    mar_pos = Point2f[R1 .* Point2f(cos(mar_angle[rs]), sin(mar_angle[rs])) for rs in mar_df.rs]
 
     gene_nodes = collect(keys(gene_angle))
-    gene_pos = [RG .* Point2f(cos(gene_angle[g]), sin(gene_angle[g])) for g in gene_nodes]
+    gene_pos = Point2f[RG .* Point2f(cos(gene_angle[g]), sin(gene_angle[g])) for g in gene_nodes]
 
     # nodes in colour layers, each layer one scatter raised above the previous
     function layered_scatter!(ax, pos, cols; kw...)
