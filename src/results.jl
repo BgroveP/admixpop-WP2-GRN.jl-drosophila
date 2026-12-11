@@ -168,9 +168,11 @@ piplimit = (gene = 1 - 0.05 / ngenes, marker = 1 - 0.05 / nmarkers)
 markerchromosome(rs) = String(split(rs, "_")[1])
 markerbp(rs) = parse(Int, split(rs, "_")[2])
 
-# The network: all effects with a posterior inclusion probability >= 0.8
+# The network: all effects with a posterior inclusion probability >= 0.8, rebuilt from
+# the GRN.jl output on every run (never a grn.tsv of an earlier GRN.jl run)
 netfile = joinpath(resultdir, "grn.tsv")
-isfile(netfile) || summarize(grndir, threshold = 0.8, genes = genes, markers = markers, outfile = netfile)
+rm(netfile, force = true)
+summarize(grndir, threshold = 0.8, genes = genes, markers = markers, outfile = netfile)
 net = CSV.read(netfile, DataFrame, types = [String, String, Symbol, Float64])
 
 # Previously estimated cis-eQTL (Pallares datasets only), without chromosome 5
